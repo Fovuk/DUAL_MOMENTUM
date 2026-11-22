@@ -53,7 +53,9 @@ public class PlayerWalk : MonoBehaviour
     bool wasMoving;
     bool finished;
     bool quickDropping;
+    bool waitForJumpRelease;
     float landingUntil;
+    int settleFrames;
 
     void Awake()
     {
@@ -75,6 +77,10 @@ public class PlayerWalk : MonoBehaviour
     {
         spawnPosition = transform.position;
         EnsureTilemapColliders();
+        bool fromAbove = restartFromAbove;
+        restartFromAbove = false;
+        if (!fromAbove && SpawnDoor.TryArrival(gameObject.scene, spawnPosition, FeetLift(), out var arrival))
+            PlaceAt(arrival, snapToGround: true);
         KillZone.PlaceBelowLevel(gameObject.scene);
         killZone = FindKillZone();
 
@@ -103,7 +109,13 @@ public class PlayerWalk : MonoBehaviour
 
         moveInput = ReadHorizontal();
         jumpHeld = keyboard != null && keyboard.wKey.isPressed;
-        if (jumpHeld && keyboard.wKey.wasPressedThisFrame)
+        if (waitForJumpRelease)
+        {
+            if (!jumpHeld)
+                waitForJumpRelease = false;
+            jumpHeld = false;
+        }
+        else if (jumpHeld && keyboard.wKey.wasPressedThisFrame)
             jumpBufferUntil = Time.time + JumpBufferTime;
 
         if (keyboard != null && keyboard.sKey.wasPressedThisFrame && !IsGrounded())
@@ -161,6 +173,16 @@ public class PlayerWalk : MonoBehaviour
         }
 
         bool grounded = IsGrounded();
+        if (settleFrames > 0)
+        {
+            settleFrames--;
+            var settled = body.linearVelocity;
+            settled.y = Mathf.Min(settled.y, 0f);
+            body.linearVelocity = settled;
+            jumpBufferUntil = 0f;
+            jumpHeld = false;
+        }
+
         if (grounded && !jumpUsed)
             coyoteUntil = Time.time + coyoteTime;
         if (!grounded)
@@ -212,6 +234,7 @@ public class PlayerWalk : MonoBehaviour
     }
 
     static readonly string[] LevelOrder = { "Level_01", "Level_02", "Level_03" };
+    static bool restartFromAbove;
 
     public void FinishLevel()
     {
@@ -280,6 +303,8 @@ public class PlayerWalk : MonoBehaviour
 
     public void RestartLevel()
     {
+        restartFromAbove = true;
+        Time.timeScale = 1f;
         var scene = gameObject.scene;
         if (scene.buildIndex >= 0)
             SceneManager.LoadScene(scene.buildIndex);
@@ -458,6 +483,69 @@ public class PlayerWalk : MonoBehaviour
         animatedRenderer.enabled = false;
         animatedRenderer = visual;
         renderers = new[] { visual };
+    }
+
+    void PlaceAt(Vector3 position, bool snapToGround)
+    {
+        if (snapToGround)
+            position = SnapToGround(position);
+
+        if (body != null)
+        {
+            body.interpolation = RigidbodyInterpolation2D.None;
+            body.linearVelocity = Vector2.zero;
+            body.position = position;
+            body.interpolation = RigidbodyInterpolation2D.Interpolate;
+        }
+
+        transform.position = position;
+        jumpBufferUntil = 0f;
+        coyoteUntil = 0f;
+        jumpUsed = false;
+        jumpHeld = false;
+        waitForJumpRelease = true;
+        settleFrames = 4;
+    }
+
+    Vector3 SnapToGround(Vector3 position)
+    {
+        if (box == null)
+            return position;
+
+        var origin = (Vector2)position + Vector2.up * 0.08f;
+        var hits = Physics2D.RaycastAll(origin, Vector2.down, 0.35f);
+        float groundY = 0f;
+        float nearest = float.PositiveInfinity;
+        bool found = false;
+        for (int i = 0; i < hits.Length; i++)
+        {
+            var hit = hits[i];
+            if (hit.collider == null || hit.collider.isTrigger)
+                continue;
+            if (hit.collider.attachedRigidbody == body)
+                continue;
+            if (hit.distance >= nearest)
+                continue;
+
+            nearest = hit.distance;
+            groundY = hit.point.y;
+            found = true;
+        }
+
+        if (!found)
+            return position;
+
+        float feetOffset = box.offset.y - box.size.y * 0.5f - box.edgeRadius;
+        position.y = groundY + 0.004f - feetOffset;
+        return position;
+    }
+
+    float FeetLift()
+    {
+        if (box == null)
+            return 0.035f;
+
+        return box.size.y * 0.5f - box.offset.y;
     }
 
     float LandingDrop()

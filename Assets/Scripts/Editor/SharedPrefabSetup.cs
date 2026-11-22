@@ -11,7 +11,7 @@ using UnityEngine.Tilemaps;
 [InitializeOnLoad]
 static class SharedPrefabSetup
 {
-    const string SessionKey = "DUAL_MOMENTUM.SharedPrefabsReady";
+    const string SessionKey = "DUAL_MOMENTUM.SharedPrefabsReady.SpawnDoor";
     const string PrefabFolder = "Assets/Prefabs";
 
     static readonly string[] DoorTileNames =
@@ -47,6 +47,12 @@ static class SharedPrefabSetup
 
         if (!AssetDatabase.IsValidFolder(PrefabFolder))
             AssetDatabase.CreateFolder("Assets", "Prefabs");
+
+        if (AssetDatabase.LoadAssetAtPath<GameObject>(PrefabFolder + "/SpawnDoor.prefab") == null)
+        {
+            EditorApplication.delayCall += Run;
+            return;
+        }
 
         var opened = new List<Scene>();
         try
@@ -87,7 +93,7 @@ static class SharedPrefabSetup
 
     static bool ConvertScene(Scene scene)
     {
-        if (!scene.IsValid() || !scene.isLoaded)
+        if (!scene.IsValid() || !scene.isLoaded || scene.name == "Main_Menu")
             return false;
 
         bool changed = false;
@@ -96,6 +102,7 @@ static class SharedPrefabSetup
         changed |= Connect(scene, "Main Camera", PrefabFolder + "/MainCamera.prefab");
         changed |= Connect(scene, "Global Light 2D", PrefabFolder + "/GlobalLight2D.prefab");
         changed |= ReplaceDoorTiles(scene);
+        changed |= ReplaceSpawnTiles(scene);
         return changed;
     }
 
@@ -175,6 +182,65 @@ static class SharedPrefabSetup
         }
 
         return changed;
+    }
+
+    static bool ReplaceSpawnTiles(Scene scene)
+    {
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabFolder + "/SpawnDoor.prefab");
+        if (prefab == null)
+            return false;
+
+        bool changed = false;
+        var maps = Object.FindObjectsByType<Tilemap>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        foreach (var map in maps)
+        {
+            if (map.gameObject.scene != scene)
+                continue;
+
+            var cells = new List<Vector3Int>();
+            foreach (var cell in map.cellBounds.allPositionsWithin)
+            {
+                var tile = map.GetTile(cell);
+                if (tile != null && SpawnDoor.IsSpawnTile(tile.name))
+                    cells.Add(cell);
+            }
+
+            if (cells.Count == 0)
+                continue;
+
+            var groups = Group(cells);
+            foreach (var group in groups)
+            {
+                var position = BottomCenter(map, group);
+                if (!HasSpawnNear(scene, position))
+                {
+                    var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+                    instance.name = "SpawnDoor";
+                    instance.transform.position = position;
+                }
+
+                foreach (var cell in group)
+                    map.SetTile(cell, null);
+            }
+
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    static bool HasSpawnNear(Scene scene, Vector3 position)
+    {
+        var doors = Object.FindObjectsByType<SpawnDoor>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        for (int i = 0; i < doors.Length; i++)
+        {
+            if (doors[i].gameObject.scene != scene)
+                continue;
+            if ((doors[i].transform.position - position).sqrMagnitude < 0.01f)
+                return true;
+        }
+
+        return false;
     }
 
     static bool HasDoorNear(Scene scene, Vector3 position)

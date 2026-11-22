@@ -44,11 +44,17 @@ public static class Doorway
             foreach (var cell in map.cellBounds.allPositionsWithin)
             {
                 var tile = map.GetTile(cell);
-                if (tile == null || !IsDoor(tile.name))
+                if (tile == null)
+                    continue;
+
+                bool exit = IsDoor(tile.name);
+                bool entrance = SpawnDoor.IsSpawnTile(tile.name);
+                if (!exit && !entrance)
                     continue;
 
                 map.SetColliderType(cell, Tile.ColliderType.None);
-                cells.Add(cell);
+                if (exit)
+                    cells.Add(cell);
             }
 
             var tileCollider = map.GetComponent<TilemapCollider2D>();
@@ -117,16 +123,16 @@ public static class Doorway
                 }
             }
 
-            float width = xMax - xMin;
+            float center = (xMin + xMax) * 0.5f;
             float height = yMax - yMin;
-            float insetX = Mathf.Min(SideInset, width * 0.2f);
             float insetTop = Mathf.Min(SideInset, height * 0.2f);
             float insetBottom = Mathf.Min(BottomInset, height * 0.3f);
+            const float CenterReach = 0.025f;
             openings.Add(new Opening
             {
-                xMin = xMin + insetX,
+                xMin = center - CenterReach,
                 yMin = yMin + insetBottom,
-                xMax = xMax - insetX,
+                xMax = center + CenterReach,
                 yMax = yMax - insetTop,
             });
         }

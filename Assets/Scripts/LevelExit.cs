@@ -7,13 +7,16 @@ public class LevelExit : MonoBehaviour
 {
     bool used;
 
-    void OnTriggerEnter2D(Collider2D other)
+    void OnTriggerStay2D(Collider2D other)
     {
         if (used)
             return;
 
         var player = other.GetComponentInParent<PlayerWalk>();
         if (player == null)
+            return;
+
+        if (Mathf.Abs(player.transform.position.x - transform.position.x) > 0.025f)
             return;
 
         used = true;
