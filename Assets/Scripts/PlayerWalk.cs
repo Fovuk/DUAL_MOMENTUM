@@ -8,8 +8,9 @@ using UnityEngine.Tilemaps;
 public class PlayerWalk : MonoBehaviour
 {
     [SerializeField] float moveSpeed = 0.4f;
-    [SerializeField] float jumpSpeed = 2.6f;
-    [SerializeField] float gravityScale = 1f;
+    [SerializeField] float jumpSpeed = 1.55f;
+    [SerializeField] float riseGravityScale = 0.35f;
+    [SerializeField] float fallGravityScale = 0.9f;
     [SerializeField] float frameTime = 0.12f;
     [SerializeField] bool frameCameraOnPlay = true;
     [SerializeField] float playCameraSize = 0.8f;
@@ -29,6 +30,8 @@ public class PlayerWalk : MonoBehaviour
     float jumpBufferUntil;
     int frameIndex;
     float moveInput;
+    Vector3 spawnPosition;
+    KillZone killZone;
     bool facingLeft;
     bool wasMoving;
 
@@ -49,7 +52,10 @@ public class PlayerWalk : MonoBehaviour
 
     void Start()
     {
+        spawnPosition = transform.position;
         EnsureTilemapColliders();
+        KillZone.PlaceBelowLevel(gameObject.scene);
+        killZone = FindKillZone();
 
         if (!frameCameraOnPlay)
             return;
@@ -90,7 +96,35 @@ public class PlayerWalk : MonoBehaviour
             jumpBufferUntil = 0f;
         }
 
+        // Slow climb, then a quicker drop once the jump is near its peak.
+        body.gravityScale = velocity.y > 0.45f ? riseGravityScale : fallGravityScale;
         body.linearVelocity = velocity;
+
+        if (killZone != null && body.position.y <= killZone.Top && spawnPosition.y > killZone.Top)
+            Respawn();
+    }
+
+    public void Respawn()
+    {
+        if (body == null)
+            return;
+
+        body.position = spawnPosition;
+        transform.position = spawnPosition;
+        body.linearVelocity = Vector2.zero;
+        jumpBufferUntil = 0f;
+    }
+
+    KillZone FindKillZone()
+    {
+        var zones = FindObjectsByType<KillZone>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        for (int i = 0; i < zones.Length; i++)
+        {
+            if (zones[i].gameObject.scene == gameObject.scene)
+                return zones[i];
+        }
+
+        return null;
     }
 
     void LateUpdate()
@@ -124,7 +158,7 @@ public class PlayerWalk : MonoBehaviour
             body = gameObject.AddComponent<Rigidbody2D>();
 
         body.bodyType = RigidbodyType2D.Dynamic;
-        body.gravityScale = gravityScale;
+        body.gravityScale = riseGravityScale;
         body.constraints = RigidbodyConstraints2D.FreezeRotation;
         body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
         body.interpolation = RigidbodyInterpolation2D.Interpolate;

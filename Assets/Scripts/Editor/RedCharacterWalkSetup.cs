@@ -367,6 +367,15 @@ static class RedCharacterWalkSetup
                 dirtyScenes.Add(map.gameObject.scene);
         }
 
+        for (int i = 0; i < SceneManager.sceneCount; i++)
+        {
+            var scene = SceneManager.GetSceneAt(i);
+            if (!IsEditableScene(scene))
+                continue;
+            if (KillZone.PlaceBelowLevel(scene))
+                dirtyScenes.Add(scene);
+        }
+
         foreach (var scene in dirtyScenes)
             EditorSceneManager.MarkSceneDirty(scene);
     }
@@ -402,6 +411,19 @@ static class RedCharacterWalkSetup
         {
             body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
             changed = true;
+        }
+
+        var walk = go.GetComponent<PlayerWalk>();
+        if (walk != null)
+        {
+            var serialized = new SerializedObject(walk);
+            var jump = serialized.FindProperty("jumpSpeed");
+            if (jump != null && Mathf.Approximately(jump.floatValue, 2.6f))
+            {
+                jump.floatValue = 1.55f;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                changed = true;
+            }
         }
 
         var box = go.GetComponent<BoxCollider2D>();
