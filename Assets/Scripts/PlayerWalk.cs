@@ -47,6 +47,7 @@ public class PlayerWalk : MonoBehaviour
     KillZone killZone;
     bool facingLeft;
     bool wasMoving;
+    bool finished;
 
     void Awake()
     {
@@ -87,6 +88,9 @@ public class PlayerWalk : MonoBehaviour
             return;
         }
 
+        if (finished)
+            return;
+
         moveInput = ReadHorizontal();
         jumpHeld = keyboard != null && keyboard.wKey.isPressed;
         if (jumpHeld && keyboard.wKey.wasPressedThisFrame)
@@ -122,6 +126,13 @@ public class PlayerWalk : MonoBehaviour
         if (body == null)
             return;
 
+        if (finished)
+        {
+            body.linearVelocity = Vector2.zero;
+            body.gravityScale = 0f;
+            return;
+        }
+
         bool grounded = IsGrounded();
         if (grounded && !jumpUsed)
             coyoteUntil = Time.time + coyoteTime;
@@ -147,8 +158,53 @@ public class PlayerWalk : MonoBehaviour
         body.linearVelocity = velocity;
         TryStepOverSeam();
 
+        if (Doorway.Contains(body.position))
+        {
+            FinishLevel();
+            return;
+        }
+
         if (killZone != null && body.position.y <= killZone.Top && spawnPosition.y > killZone.Top)
             Respawn();
+    }
+
+    static readonly string[] LevelOrder = { "Level_01", "Level_02", "Level_03" };
+
+    public void FinishLevel()
+    {
+        if (finished)
+            return;
+
+        finished = true;
+        moveInput = 0f;
+        jumpHeld = false;
+        jumpBufferUntil = 0f;
+        if (body != null)
+        {
+            body.linearVelocity = Vector2.zero;
+            body.gravityScale = 0f;
+        }
+
+        string next = NextLevel(gameObject.scene.name);
+        if (next != null)
+        {
+            SceneManager.LoadScene(next);
+            return;
+        }
+
+        if (gameObject.scene.name == "Level_03")
+            GameFinished.Show();
+    }
+
+    static string NextLevel(string sceneName)
+    {
+        for (int i = 0; i < LevelOrder.Length - 1; i++)
+        {
+            if (LevelOrder[i] == sceneName)
+                return LevelOrder[i + 1];
+        }
+
+        return null;
     }
 
     public void RestartLevel()
@@ -293,6 +349,8 @@ public class PlayerWalk : MonoBehaviour
             tileCollider.extrusionFactor = SeamWeld;
             tileCollider.ProcessTilemapChanges();
         }
+
+        Doorway.MakePassable(gameObject.scene);
     }
 
     bool IsGrounded()
