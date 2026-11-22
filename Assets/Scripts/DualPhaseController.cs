@@ -92,6 +92,19 @@ public class DualPhaseController : MonoBehaviour
             fading = false;
     }
 
+    public void ResetPhase()
+    {
+        aActive = true;
+        shown = 0f;
+        target = 0f;
+        fading = false;
+        if (set == null || cells.Count == 0)
+            return;
+
+        ApplyColors();
+        ApplyColliders();
+    }
+
     void OnJump()
     {
         if (set == null || cells.Count == 0)

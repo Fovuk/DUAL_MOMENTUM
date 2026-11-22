@@ -88,7 +88,16 @@ public class PlayerWalk : MonoBehaviour
             return;
 
         var cam = Camera.main;
-        if (cam != null && cam.orthographic && cam.orthographicSize > 2f)
+        if (cam == null)
+            return;
+
+        if (hasCameraHandoff)
+        {
+            cam.transform.position = new Vector3(cameraHandoff.x, cameraHandoff.y, cam.transform.position.z);
+            hasCameraHandoff = false;
+        }
+
+        if (cam.orthographic && cam.orthographicSize > 2f)
             cam.orthographicSize = playCameraSize;
     }
 
@@ -235,6 +244,16 @@ public class PlayerWalk : MonoBehaviour
 
     static readonly string[] LevelOrder = { "Level_01", "Level_02", "Level_03" };
     static bool restartFromAbove;
+    static bool hasCameraHandoff;
+    static Vector3 cameraHandoff;
+
+    bool restartGlide;
+    Vector3 glideFrom;
+    Vector3 glideTo;
+    float glideT;
+    float glideDuration;
+    GameObject restartGhost;
+    bool ghostFading;
 
     public void FinishLevel()
     {
@@ -254,7 +273,7 @@ public class PlayerWalk : MonoBehaviour
         string next = NextLevel(gameObject.scene.name);
         if (next != null)
         {
-            SceneManager.LoadScene(next);
+            LevelFade.Load(next);
             return;
         }
 
@@ -276,7 +295,7 @@ public class PlayerWalk : MonoBehaviour
     {
         string target = direction < 0 ? PreviousLevel(sceneName) : NextLevel(sceneName);
         if (target != null)
-            SceneManager.LoadScene(target);
+            LevelFade.Load(target);
     }
 
     static string NextLevel(string sceneName)
@@ -303,13 +322,116 @@ public class PlayerWalk : MonoBehaviour
 
     public void RestartLevel()
     {
-        restartFromAbove = true;
+        if (restartGlide)
+            return;
+
         Time.timeScale = 1f;
-        var scene = gameObject.scene;
-        if (scene.buildIndex >= 0)
-            SceneManager.LoadScene(scene.buildIndex);
-        else
-            SceneManager.LoadScene(scene.name);
+        finished = true;
+        moveInput = 0f;
+        jumpHeld = false;
+        jumpBufferUntil = 0f;
+        if (body != null)
+        {
+            body.linearVelocity = Vector2.zero;
+            body.gravityScale = 0f;
+        }
+
+        var banner = FindAnyObjectByType<GameFinished>();
+        if (banner != null)
+            Destroy(banner.gameObject);
+
+        var phase = FindAnyObjectByType<DualPhaseController>();
+        if (phase != null)
+            phase.ResetPhase();
+        LevelExit.ResetAll();
+
+        var cam = Camera.main;
+        glideFrom = cam != null ? cam.transform.position : transform.position;
+        glideTo = new Vector3(spawnPosition.x, spawnPosition.y, glideFrom.z);
+        float distance = Vector2.Distance(glideFrom, glideTo);
+        if (distance >= 0.04f)
+            LeaveVisualBehind();
+        HoldAtDrop();
+
+        if (distance < 0.04f)
+        {
+            ReleaseFall();
+            return;
+        }
+
+        glideDuration = Mathf.Clamp(distance / 2.8f, 0.32f, 0.8f);
+        glideT = 0f;
+        restartGlide = true;
+    }
+
+    void LeaveVisualBehind()
+    {
+        if (restartGhost != null)
+            Destroy(restartGhost);
+        ghostFading = false;
+
+        if (animatedRenderer == null)
+            return;
+
+        restartGhost = new GameObject("RestartGhost");
+        restartGhost.transform.position = animatedRenderer.transform.position;
+        restartGhost.transform.rotation = animatedRenderer.transform.rotation;
+        restartGhost.transform.localScale = animatedRenderer.transform.lossyScale;
+        var ghostRenderer = restartGhost.AddComponent<SpriteRenderer>();
+        ghostRenderer.sprite = animatedRenderer.sprite;
+        ghostRenderer.color = animatedRenderer.color;
+        ghostRenderer.flipX = animatedRenderer.flipX;
+        ghostRenderer.flipY = animatedRenderer.flipY;
+        ghostRenderer.sortingLayerID = animatedRenderer.sortingLayerID;
+        ghostRenderer.sortingOrder = animatedRenderer.sortingOrder;
+        ghostRenderer.sharedMaterial = animatedRenderer.sharedMaterial;
+    }
+
+    void HoldAtDrop()
+    {
+        if (body != null)
+        {
+            body.interpolation = RigidbodyInterpolation2D.None;
+            body.linearVelocity = Vector2.zero;
+            body.gravityScale = 0f;
+            body.position = spawnPosition;
+            body.interpolation = RigidbodyInterpolation2D.Interpolate;
+        }
+
+        transform.position = spawnPosition;
+        if (animatedRenderer != null)
+        {
+            animatedRenderer.transform.localPosition = Vector3.zero;
+            if (idleSprite != null)
+                animatedRenderer.sprite = idleSprite;
+        }
+
+        frameIndex = 0;
+        wasMoving = false;
+        wasAirborne = true;
+        groundedTime = 0f;
+        quickDropping = false;
+        landingUntil = 0f;
+        jumpBufferUntil = 0f;
+        coyoteUntil = 0f;
+        jumpUsed = false;
+        jumpHeld = false;
+        waitForJumpRelease = true;
+        Physics2D.SyncTransforms();
+    }
+
+    void ReleaseFall()
+    {
+        restartGlide = false;
+        finished = false;
+        jumpHeld = false;
+        jumpBufferUntil = 0f;
+        waitForJumpRelease = true;
+        if (body != null)
+        {
+            body.gravityScale = fallGravityScale;
+            body.linearVelocity = Vector2.zero;
+        }
     }
 
     public void Respawn()
@@ -345,8 +467,64 @@ public class PlayerWalk : MonoBehaviour
         if (cam == null)
             return;
 
+        if (restartGlide)
+        {
+            glideT += Time.unscaledDeltaTime / glideDuration;
+            float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(glideT));
+            var pos = Vector3.Lerp(glideFrom, glideTo, t);
+            cam.transform.position = new Vector3(pos.x, pos.y, glideFrom.z);
+            CullGhost(cam);
+            if (glideT >= 1f)
+            {
+                ReleaseFall();
+                cam.transform.position = new Vector3(transform.position.x, transform.position.y, glideFrom.z);
+            }
+            return;
+        }
+
+        CullGhost(cam);
         var cameraPosition = cam.transform.position;
         cam.transform.position = new Vector3(transform.position.x, transform.position.y, cameraPosition.z);
+    }
+
+    void CullGhost(Camera cam)
+    {
+        if (restartGhost == null)
+            return;
+
+        var ghostRenderer = restartGhost.GetComponent<SpriteRenderer>();
+        if (ghostRenderer == null || !OnScreen(cam, ghostRenderer))
+        {
+            Destroy(restartGhost);
+            restartGhost = null;
+            ghostFading = false;
+            return;
+        }
+
+        bool playerVisible = animatedRenderer != null && animatedRenderer.enabled && OnScreen(cam, animatedRenderer);
+        if (playerVisible)
+            ghostFading = true;
+
+        if (!ghostFading)
+            return;
+
+        var color = ghostRenderer.color;
+        color.a = Mathf.MoveTowards(color.a, 0f, Time.unscaledDeltaTime / 0.28f);
+        ghostRenderer.color = color;
+        if (color.a > 0f)
+            return;
+
+        Destroy(restartGhost);
+        restartGhost = null;
+        ghostFading = false;
+    }
+
+    static bool OnScreen(Camera cam, SpriteRenderer renderer)
+    {
+        var bounds = renderer.bounds;
+        var min = cam.WorldToViewportPoint(new Vector3(bounds.min.x, bounds.min.y, 0f));
+        var max = cam.WorldToViewportPoint(new Vector3(bounds.max.x, bounds.max.y, 0f));
+        return max.x >= 0f && min.x <= 1f && max.y >= 0f && min.y <= 1f;
     }
 
     float ReadHorizontal()

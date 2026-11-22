@@ -22,4 +22,11 @@ public class LevelExit : MonoBehaviour
         used = true;
         player.FinishLevel();
     }
+
+    public static void ResetAll()
+    {
+        var exits = Object.FindObjectsByType<LevelExit>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        for (int i = 0; i < exits.Length; i++)
+            exits[i].used = false;
+    }
 }
