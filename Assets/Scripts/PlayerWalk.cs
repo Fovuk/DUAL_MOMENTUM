@@ -21,10 +21,14 @@ public class PlayerWalk : MonoBehaviour
     [SerializeField] SpriteRenderer animatedRenderer;
     [SerializeField] Sprite idleSprite;
     [SerializeField] Sprite[] walkSprites;
+    [SerializeField] Sprite landingSprite;
+    [SerializeField] float quickDropSpeed = 3.2f;
+    [SerializeField] float quickDropGravity = 2.6f;
 
     const float GroundCheckDistance = 0.02f;
     const float JumpBufferTime = 0.1f;
     const float WalkStartDelay = 0.08f;
+    const float LandingPoseTime = 0.16f;
     const float SeamWeld = 0.012f;
     const float MaxStepHeight = 0.02f;
 
@@ -48,12 +52,15 @@ public class PlayerWalk : MonoBehaviour
     bool facingLeft;
     bool wasMoving;
     bool finished;
+    bool quickDropping;
+    float landingUntil;
 
     void Awake()
     {
         renderers = GetComponentsInChildren<SpriteRenderer>();
         if (animatedRenderer == null)
             animatedRenderer = GetComponent<SpriteRenderer>();
+        SeparateVisualFromBody();
 
         if (Physics2D.defaultContactOffset > 0.002f)
             Physics2D.defaultContactOffset = 0.001f;
@@ -81,6 +88,9 @@ public class PlayerWalk : MonoBehaviour
 
     void Update()
     {
+        if (PauseMenu.IsPaused)
+            return;
+
         var keyboard = Keyboard.current;
         if (keyboard != null && keyboard.rKey.wasPressedThisFrame)
         {
@@ -95,6 +105,9 @@ public class PlayerWalk : MonoBehaviour
         jumpHeld = keyboard != null && keyboard.wKey.isPressed;
         if (jumpHeld && keyboard.wKey.wasPressedThisFrame)
             jumpBufferUntil = Time.time + JumpBufferTime;
+
+        if (keyboard != null && keyboard.sKey.wasPressedThisFrame && !IsGrounded())
+            quickDropping = true;
 
         if (moveInput < 0f)
             facingLeft = true;
@@ -117,13 +130,27 @@ public class PlayerWalk : MonoBehaviour
                 wasAirborne = false;
         }
 
+        if (Time.time < landingUntil)
+        {
+            wasMoving = false;
+            if (landingSprite != null && animatedRenderer != null)
+            {
+                animatedRenderer.sprite = landingSprite;
+                animatedRenderer.transform.localPosition = new Vector3(0f, -LandingDrop(), 0f);
+            }
+            return;
+        }
+
+        if (animatedRenderer != null)
+            animatedRenderer.transform.localPosition = Vector3.zero;
+
         bool walking = Mathf.Abs(moveInput) > 0.01f && grounded && !wasAirborne;
         Animate(walking);
     }
 
     void FixedUpdate()
     {
-        if (body == null)
+        if (body == null || PauseMenu.IsPaused)
             return;
 
         if (finished)
@@ -153,8 +180,24 @@ public class PlayerWalk : MonoBehaviour
             Jumped?.Invoke();
         }
 
-        // Slow climb, then a quicker drop once the jump is near its peak.
-        body.gravityScale = velocity.y > 0.45f ? riseGravityScale : fallGravityScale;
+        if (quickDropping && grounded)
+        {
+            quickDropping = false;
+            landingUntil = Time.time + LandingPoseTime;
+            velocity.y = Mathf.Min(velocity.y, 0f);
+        }
+
+        if (quickDropping)
+        {
+            velocity.y = Mathf.Min(velocity.y, -quickDropSpeed);
+            body.gravityScale = quickDropGravity;
+        }
+        else
+        {
+            // Slow climb, then a quicker drop once the jump is near its peak.
+            body.gravityScale = velocity.y > 0.45f ? riseGravityScale : fallGravityScale;
+        }
+
         body.linearVelocity = velocity;
         TryStepOverSeam();
 
@@ -196,12 +239,40 @@ public class PlayerWalk : MonoBehaviour
             GameFinished.Show();
     }
 
+    public static bool HasNextLevel(string sceneName)
+    {
+        return NextLevel(sceneName) != null;
+    }
+
+    public static bool HasPreviousLevel(string sceneName)
+    {
+        return PreviousLevel(sceneName) != null;
+    }
+
+    public static void LoadAdjacentLevel(string sceneName, int direction)
+    {
+        string target = direction < 0 ? PreviousLevel(sceneName) : NextLevel(sceneName);
+        if (target != null)
+            SceneManager.LoadScene(target);
+    }
+
     static string NextLevel(string sceneName)
     {
         for (int i = 0; i < LevelOrder.Length - 1; i++)
         {
             if (LevelOrder[i] == sceneName)
                 return LevelOrder[i + 1];
+        }
+
+        return null;
+    }
+
+    static string PreviousLevel(string sceneName)
+    {
+        for (int i = 1; i < LevelOrder.Length; i++)
+        {
+            if (LevelOrder[i] == sceneName)
+                return LevelOrder[i - 1];
         }
 
         return null;
@@ -227,6 +298,8 @@ public class PlayerWalk : MonoBehaviour
         jumpBufferUntil = 0f;
         coyoteUntil = 0f;
         jumpUsed = false;
+        quickDropping = false;
+        landingUntil = 0f;
     }
 
     KillZone FindKillZone()
@@ -366,6 +439,33 @@ public class PlayerWalk : MonoBehaviour
         }
 
         return false;
+    }
+
+    void SeparateVisualFromBody()
+    {
+        if (animatedRenderer == null || animatedRenderer.transform != transform)
+            return;
+
+        var visualObject = new GameObject("Visual");
+        visualObject.transform.SetParent(transform, false);
+        var visual = visualObject.AddComponent<SpriteRenderer>();
+        visual.sprite = animatedRenderer.sprite;
+        visual.color = animatedRenderer.color;
+        visual.sortingOrder = animatedRenderer.sortingOrder;
+        visual.sortingLayerID = animatedRenderer.sortingLayerID;
+        visual.sharedMaterial = animatedRenderer.sharedMaterial;
+        visual.flipX = animatedRenderer.flipX;
+        animatedRenderer.enabled = false;
+        animatedRenderer = visual;
+        renderers = new[] { visual };
+    }
+
+    float LandingDrop()
+    {
+        if (idleSprite == null || landingSprite == null)
+            return 0.01f;
+
+        return landingSprite.bounds.min.y - idleSprite.bounds.min.y;
     }
 
     void Animate(bool moving)

@@ -120,6 +120,9 @@ MonoBehaviour:
   - {fileID: -3393669804764342910, guid: 45fbe038384d86247bc547e38976586f, type: 3}
   - {fileID: 8724667134466148687, guid: 6399bb5a1fddfdd45afdf7d56a7be554, type: 3}
   - {fileID: 1191507597351234524, guid: 04751b74fb3126841920b38bb7058964, type: 3}
+  landingSprite: {fileID: -558852649991698011, guid: 1dd3c7b452e2d2d47b8149b329025768, type: 3}
+  quickDropSpeed: 3.2
+  quickDropGravity: 2.6
 --- !u!50 &100005
 Rigidbody2D:
   serializedVersion: 5
