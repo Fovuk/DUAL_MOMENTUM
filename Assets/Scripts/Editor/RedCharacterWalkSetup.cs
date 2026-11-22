@@ -21,6 +21,7 @@ static class RedCharacterWalkSetup
     static RedCharacterWalkSetup()
     {
         Schedule();
+        EditorApplication.delayCall += EnsurePhysics;
     }
 
     [MenuItem("Tools/Add Walk To Red Character")]
@@ -257,10 +258,9 @@ static class RedCharacterWalkSetup
         serialized.FindProperty("animatedRenderer").objectReferenceValue = renderer;
         serialized.FindProperty("idleSprite").objectReferenceValue = idle;
         var frames = serialized.FindProperty("walkSprites");
-        frames.arraySize = 3;
-        frames.GetArrayElementAtIndex(0).objectReferenceValue = idle;
+        frames.arraySize = 2;
+        frames.GetArrayElementAtIndex(0).objectReferenceValue = stepB;
         frames.GetArrayElementAtIndex(1).objectReferenceValue = stepA;
-        frames.GetArrayElementAtIndex(2).objectReferenceValue = stepB;
         serialized.ApplyModifiedPropertiesWithoutUndo();
 
         if (renderer != null && idle != null)
@@ -340,6 +340,129 @@ static class RedCharacterWalkSetup
             return false;
 
         return int.TryParse(digits.Substring(0, end), out index);
+    }
+
+    static void EnsurePhysics()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+            return;
+
+        var dirtyScenes = new HashSet<Scene>();
+
+        var walks = Object.FindObjectsByType<PlayerWalk>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        foreach (var walk in walks)
+        {
+            if (!IsEditableScene(walk.gameObject.scene))
+                continue;
+            if (EnsurePlayerPhysics(walk.gameObject))
+                dirtyScenes.Add(walk.gameObject.scene);
+        }
+
+        var maps = Object.FindObjectsByType<Tilemap>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        foreach (var map in maps)
+        {
+            if (!IsEditableScene(map.gameObject.scene))
+                continue;
+            if (EnsureGroundCollider(map))
+                dirtyScenes.Add(map.gameObject.scene);
+        }
+
+        foreach (var scene in dirtyScenes)
+            EditorSceneManager.MarkSceneDirty(scene);
+    }
+
+    static bool IsEditableScene(Scene scene)
+    {
+        return scene.IsValid() && scene.isLoaded && !string.IsNullOrEmpty(scene.path) && scene.path.EndsWith(".unity");
+    }
+
+    static bool EnsurePlayerPhysics(GameObject go)
+    {
+        bool changed = false;
+        var body = go.GetComponent<Rigidbody2D>();
+        if (body == null)
+        {
+            body = Undo.AddComponent<Rigidbody2D>(go);
+            changed = true;
+        }
+
+        if (body.bodyType != RigidbodyType2D.Dynamic)
+        {
+            body.bodyType = RigidbodyType2D.Dynamic;
+            changed = true;
+        }
+
+        if (body.constraints != RigidbodyConstraints2D.FreezeRotation)
+        {
+            body.constraints = RigidbodyConstraints2D.FreezeRotation;
+            changed = true;
+        }
+
+        if (body.collisionDetectionMode != CollisionDetectionMode2D.Continuous)
+        {
+            body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
+            changed = true;
+        }
+
+        var box = go.GetComponent<BoxCollider2D>();
+        if (box == null)
+        {
+            box = Undo.AddComponent<BoxCollider2D>(go);
+            var renderer = go.GetComponent<SpriteRenderer>();
+            var sprite = renderer != null ? renderer.sprite : null;
+            float width = sprite != null ? sprite.bounds.size.x * 0.55f : 0.04f;
+            float height = sprite != null ? sprite.bounds.size.y * 0.8f : 0.06f;
+            box.size = new Vector2(width, height);
+            box.offset = new Vector2(0f, -height * 0.05f);
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    static bool EnsureGroundCollider(Tilemap map)
+    {
+        bool changed = false;
+        var groundBody = map.GetComponent<Rigidbody2D>();
+        if (groundBody == null)
+        {
+            groundBody = Undo.AddComponent<Rigidbody2D>(map.gameObject);
+            changed = true;
+        }
+
+        if (groundBody.bodyType != RigidbodyType2D.Static)
+        {
+            groundBody.bodyType = RigidbodyType2D.Static;
+            changed = true;
+        }
+
+        var tileCollider = map.GetComponent<TilemapCollider2D>();
+        if (tileCollider == null)
+        {
+            tileCollider = Undo.AddComponent<TilemapCollider2D>(map.gameObject);
+            changed = true;
+        }
+
+        var composite = map.GetComponent<CompositeCollider2D>();
+        if (composite == null)
+        {
+            composite = Undo.AddComponent<CompositeCollider2D>(map.gameObject);
+            changed = true;
+        }
+
+        if (composite.geometryType != CompositeCollider2D.GeometryType.Polygons)
+        {
+            composite.geometryType = CompositeCollider2D.GeometryType.Polygons;
+            changed = true;
+        }
+
+        if (tileCollider.compositeOperation != Collider2D.CompositeOperation.Merge)
+        {
+            tileCollider.compositeOperation = Collider2D.CompositeOperation.Merge;
+            changed = true;
+        }
+
+        return changed;
     }
 
     static bool IsWalker(int index)
