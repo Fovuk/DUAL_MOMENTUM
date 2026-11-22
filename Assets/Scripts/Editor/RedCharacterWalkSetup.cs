@@ -478,9 +478,33 @@ static class RedCharacterWalkSetup
             changed = true;
         }
 
+        if (composite.generationType != CompositeCollider2D.GenerationType.Synchronous)
+        {
+            composite.generationType = CompositeCollider2D.GenerationType.Synchronous;
+            changed = true;
+        }
+
+        if (!Mathf.Approximately(composite.offsetDistance, 0.012f))
+        {
+            composite.offsetDistance = 0.012f;
+            changed = true;
+        }
+
+        if (!Mathf.Approximately(composite.vertexDistance, 0.008f))
+        {
+            composite.vertexDistance = 0.008f;
+            changed = true;
+        }
+
         if (tileCollider.compositeOperation != Collider2D.CompositeOperation.Merge)
         {
             tileCollider.compositeOperation = Collider2D.CompositeOperation.Merge;
+            changed = true;
+        }
+
+        if (!Mathf.Approximately(tileCollider.extrusionFactor, 0.012f))
+        {
+            tileCollider.extrusionFactor = 0.012f;
             changed = true;
         }
 

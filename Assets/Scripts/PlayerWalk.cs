@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using UnityEngine.Tilemaps;
 
 /// <summary>
@@ -7,8 +8,11 @@ using UnityEngine.Tilemaps;
 /// </summary>
 public class PlayerWalk : MonoBehaviour
 {
+    public static event System.Action Jumped;
+
     [SerializeField] float moveSpeed = 0.4f;
     [SerializeField] float jumpSpeed = 1.55f;
+    [SerializeField] float coyoteTime = 0.12f;
     [SerializeField] float riseGravityScale = 0.35f;
     [SerializeField] float fallGravityScale = 0.9f;
     [SerializeField] float frameTime = 0.12f;
@@ -20,16 +24,25 @@ public class PlayerWalk : MonoBehaviour
 
     const float GroundCheckDistance = 0.02f;
     const float JumpBufferTime = 0.1f;
+    const float WalkStartDelay = 0.08f;
+    const float SeamWeld = 0.012f;
+    const float MaxStepHeight = 0.02f;
 
     SpriteRenderer[] renderers;
     Rigidbody2D body;
     BoxCollider2D box;
+    PhysicsMaterial2D slideMaterial;
     ContactFilter2D groundFilter;
     readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
     float frameTimer;
     float jumpBufferUntil;
+    float coyoteUntil;
+    bool jumpUsed;
     int frameIndex;
     float moveInput;
+    float groundedTime;
+    bool jumpHeld;
+    bool wasAirborne;
     Vector3 spawnPosition;
     KillZone killZone;
     bool facingLeft;
@@ -67,9 +80,16 @@ public class PlayerWalk : MonoBehaviour
 
     void Update()
     {
-        moveInput = ReadHorizontal();
         var keyboard = Keyboard.current;
-        if (keyboard != null && keyboard.wKey.wasPressedThisFrame)
+        if (keyboard != null && keyboard.rKey.wasPressedThisFrame)
+        {
+            RestartLevel();
+            return;
+        }
+
+        moveInput = ReadHorizontal();
+        jumpHeld = keyboard != null && keyboard.wKey.isPressed;
+        if (jumpHeld && keyboard.wKey.wasPressedThisFrame)
             jumpBufferUntil = Time.time + JumpBufferTime;
 
         if (moveInput < 0f)
@@ -80,7 +100,21 @@ public class PlayerWalk : MonoBehaviour
         for (int i = 0; i < renderers.Length; i++)
             renderers[i].flipX = facingLeft;
 
-        Animate(Mathf.Abs(moveInput) > 0.01f && IsGrounded());
+        bool grounded = IsGrounded();
+        if (!grounded)
+        {
+            groundedTime = 0f;
+            wasAirborne = true;
+        }
+        else
+        {
+            groundedTime += Time.deltaTime;
+            if (groundedTime >= WalkStartDelay)
+                wasAirborne = false;
+        }
+
+        bool walking = Mathf.Abs(moveInput) > 0.01f && grounded && !wasAirborne;
+        Animate(walking);
     }
 
     void FixedUpdate()
@@ -88,20 +122,42 @@ public class PlayerWalk : MonoBehaviour
         if (body == null)
             return;
 
+        bool grounded = IsGrounded();
+        if (grounded && !jumpUsed)
+            coyoteUntil = Time.time + coyoteTime;
+        if (!grounded)
+            jumpUsed = false;
+
+        if (jumpHeld && !jumpUsed)
+            jumpBufferUntil = Time.time + JumpBufferTime;
+
         var velocity = body.linearVelocity;
         velocity.x = moveInput * moveSpeed;
-        if (Time.time <= jumpBufferUntil && IsGrounded())
+        if (Time.time <= jumpBufferUntil && Time.time <= coyoteUntil)
         {
             velocity.y = jumpSpeed;
             jumpBufferUntil = 0f;
+            coyoteUntil = 0f;
+            jumpUsed = true;
+            Jumped?.Invoke();
         }
 
         // Slow climb, then a quicker drop once the jump is near its peak.
         body.gravityScale = velocity.y > 0.45f ? riseGravityScale : fallGravityScale;
         body.linearVelocity = velocity;
+        TryStepOverSeam();
 
         if (killZone != null && body.position.y <= killZone.Top && spawnPosition.y > killZone.Top)
             Respawn();
+    }
+
+    public void RestartLevel()
+    {
+        var scene = gameObject.scene;
+        if (scene.buildIndex >= 0)
+            SceneManager.LoadScene(scene.buildIndex);
+        else
+            SceneManager.LoadScene(scene.name);
     }
 
     public void Respawn()
@@ -113,6 +169,8 @@ public class PlayerWalk : MonoBehaviour
         transform.position = spawnPosition;
         body.linearVelocity = Vector2.zero;
         jumpBufferUntil = 0f;
+        coyoteUntil = 0f;
+        jumpUsed = false;
     }
 
     KillZone FindKillZone()
@@ -164,15 +222,46 @@ public class PlayerWalk : MonoBehaviour
         body.interpolation = RigidbodyInterpolation2D.Interpolate;
 
         box = GetComponent<BoxCollider2D>();
-        if (box != null)
+        if (box == null)
+        {
+            box = gameObject.AddComponent<BoxCollider2D>();
+            var sprite = animatedRenderer != null ? animatedRenderer.sprite : null;
+            float width = sprite != null ? sprite.bounds.size.x * 0.55f : 0.04f;
+            float height = sprite != null ? sprite.bounds.size.y * 0.8f : 0.06f;
+            box.size = new Vector2(width, height);
+            box.offset = new Vector2(0f, -height * 0.05f);
+        }
+
+        box.edgeRadius = 0.005f;
+        if (slideMaterial == null)
+        {
+            slideMaterial = new PhysicsMaterial2D("PlayerSlide");
+            slideMaterial.friction = 0f;
+            slideMaterial.bounciness = 0f;
+        }
+
+        box.sharedMaterial = slideMaterial;
+    }
+
+    void TryStepOverSeam()
+    {
+        if (box == null || Mathf.Abs(moveInput) < 0.01f || !IsGrounded())
             return;
 
-        box = gameObject.AddComponent<BoxCollider2D>();
-        var sprite = animatedRenderer != null ? animatedRenderer.sprite : null;
-        float width = sprite != null ? sprite.bounds.size.x * 0.55f : 0.04f;
-        float height = sprite != null ? sprite.bounds.size.y * 0.8f : 0.06f;
-        box.size = new Vector2(width, height);
-        box.offset = new Vector2(0f, -height * 0.05f);
+        float direction = Mathf.Sign(moveInput);
+        var bounds = box.bounds;
+        var forward = new Vector2(direction, 0f);
+        float distance = 0.015f;
+        var lowOrigin = new Vector2(bounds.center.x + direction * (bounds.extents.x + 0.002f), bounds.min.y + 0.006f);
+        var lowHit = Physics2D.Raycast(lowOrigin, forward, distance);
+        if (lowHit.collider == null || lowHit.normal.y > 0.4f)
+            return;
+
+        var highHit = Physics2D.Raycast(lowOrigin + Vector2.up * MaxStepHeight, forward, distance);
+        if (highHit.collider != null)
+            return;
+
+        body.position += Vector2.up * MaxStepHeight;
     }
 
     void EnsureTilemapColliders()
@@ -197,7 +286,12 @@ public class PlayerWalk : MonoBehaviour
             if (composite == null)
                 composite = map.gameObject.AddComponent<CompositeCollider2D>();
             composite.geometryType = CompositeCollider2D.GeometryType.Polygons;
+            composite.generationType = CompositeCollider2D.GenerationType.Synchronous;
+            composite.offsetDistance = SeamWeld;
+            composite.vertexDistance = 0.008f;
             tileCollider.compositeOperation = Collider2D.CompositeOperation.Merge;
+            tileCollider.extrusionFactor = SeamWeld;
+            tileCollider.ProcessTilemapChanges();
         }
     }
 
