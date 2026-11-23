@@ -25,7 +25,7 @@ public class LevelExit : MonoBehaviour
 
     public static void ResetAll()
     {
-        var exits = Object.FindObjectsByType<LevelExit>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        var exits = Object.FindObjectsByType<LevelExit>(FindObjectsInactive.Include);
         for (int i = 0; i < exits.Length; i++)
             exits[i].used = false;
     }

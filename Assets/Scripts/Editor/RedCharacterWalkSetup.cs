@@ -349,7 +349,7 @@ static class RedCharacterWalkSetup
 
         var dirtyScenes = new HashSet<Scene>();
 
-        var walks = Object.FindObjectsByType<PlayerWalk>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        var walks = Object.FindObjectsByType<PlayerWalk>(FindObjectsInactive.Include);
         foreach (var walk in walks)
         {
             if (!IsEditableScene(walk.gameObject.scene))
@@ -358,10 +358,10 @@ static class RedCharacterWalkSetup
                 dirtyScenes.Add(walk.gameObject.scene);
         }
 
-        var maps = Object.FindObjectsByType<Tilemap>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        var maps = Object.FindObjectsByType<Tilemap>(FindObjectsInactive.Include);
         foreach (var map in maps)
         {
-            if (!IsEditableScene(map.gameObject.scene))
+            if (!IsEditableScene(map.gameObject.scene) || ParallaxLayer.IsBackground(map))
                 continue;
             if (EnsureGroundCollider(map))
                 dirtyScenes.Add(map.gameObject.scene);

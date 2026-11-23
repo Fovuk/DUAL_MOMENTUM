@@ -146,10 +146,10 @@ static class SharedPrefabSetup
             return false;
 
         bool changed = false;
-        var maps = Object.FindObjectsByType<Tilemap>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        var maps = Object.FindObjectsByType<Tilemap>(FindObjectsInactive.Include);
         foreach (var map in maps)
         {
-            if (map.gameObject.scene != scene)
+            if (map.gameObject.scene != scene || ParallaxLayer.IsBackground(map))
                 continue;
 
             var cells = new List<Vector3Int>();
@@ -191,10 +191,10 @@ static class SharedPrefabSetup
             return false;
 
         bool changed = false;
-        var maps = Object.FindObjectsByType<Tilemap>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        var maps = Object.FindObjectsByType<Tilemap>(FindObjectsInactive.Include);
         foreach (var map in maps)
         {
-            if (map.gameObject.scene != scene)
+            if (map.gameObject.scene != scene || ParallaxLayer.IsBackground(map))
                 continue;
 
             var cells = new List<Vector3Int>();
@@ -231,7 +231,7 @@ static class SharedPrefabSetup
 
     static bool HasSpawnNear(Scene scene, Vector3 position)
     {
-        var doors = Object.FindObjectsByType<SpawnDoor>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        var doors = Object.FindObjectsByType<SpawnDoor>(FindObjectsInactive.Include);
         for (int i = 0; i < doors.Length; i++)
         {
             if (doors[i].gameObject.scene != scene)
@@ -245,7 +245,7 @@ static class SharedPrefabSetup
 
     static bool HasDoorNear(Scene scene, Vector3 position)
     {
-        var exits = Object.FindObjectsByType<LevelExit>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        var exits = Object.FindObjectsByType<LevelExit>(FindObjectsInactive.Include);
         for (int i = 0; i < exits.Length; i++)
         {
             if (exits[i].gameObject.scene != scene)

@@ -91,7 +91,7 @@ public class KillZone : MonoBehaviour
 
     static KillZone FindInScene(Scene scene)
     {
-        var zones = Object.FindObjectsByType<KillZone>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        var zones = Object.FindObjectsByType<KillZone>(FindObjectsInactive.Include);
         for (int i = 0; i < zones.Length; i++)
         {
             if (zones[i].gameObject.scene == scene)
@@ -108,11 +108,11 @@ public class KillZone : MonoBehaviour
         right = 0f;
         bool found = false;
 
-        var maps = Object.FindObjectsByType<Tilemap>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        var maps = Object.FindObjectsByType<Tilemap>(FindObjectsInactive.Include);
         for (int i = 0; i < maps.Length; i++)
         {
             var map = maps[i];
-            if (map.gameObject.scene != scene)
+            if (map.gameObject.scene != scene || ParallaxLayer.IsBackground(map))
                 continue;
 
             var cells = map.cellBounds;

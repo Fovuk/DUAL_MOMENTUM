@@ -14,5 +14,5 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DualPhaseSet
   tileA: {fileID: 11400000, guid: 3e4960960fe12904da80c672d590fd7c, type: 2}
   tileB: {fileID: 11400000, guid: 921a909aec19e1445a564e2c2260de33, type: 2}
-  fadeDuration: 0.22
+  fadeDuration: 0.08
   fadedColor: {r: 0.55, g: 0.55, b: 0.55, a: 0.28}

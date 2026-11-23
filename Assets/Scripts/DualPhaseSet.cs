@@ -6,6 +6,6 @@ public class DualPhaseSet : ScriptableObject
 {
     public TileBase tileA;
     public TileBase tileB;
-    public float fadeDuration = 0.22f;
+    public float fadeDuration = 0.08f;
     public Color fadedColor = new Color(0.55f, 0.55f, 0.55f, 0.28f);
 }

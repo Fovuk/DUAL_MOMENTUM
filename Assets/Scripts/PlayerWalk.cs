@@ -56,6 +56,7 @@ public class PlayerWalk : MonoBehaviour
     bool waitForJumpRelease;
     float landingUntil;
     int settleFrames;
+    bool dropFrame;
 
     void Awake()
     {
@@ -124,10 +125,31 @@ public class PlayerWalk : MonoBehaviour
                 waitForJumpRelease = false;
             jumpHeld = false;
         }
-        else if (jumpHeld && keyboard.wKey.wasPressedThisFrame)
-            jumpBufferUntil = Time.time + JumpBufferTime;
+        else if (keyboard != null && keyboard.wKey.wasPressedThisFrame)
+        {
+            var phase = DualPhaseController.Current;
+            if (phase != null && phase.Frozen)
+            {
+                phase.ReleaseDrop();
+                dropFrame = true;
+                waitForJumpRelease = true;
+                jumpBufferUntil = 0f;
+                coyoteUntil = 0f;
+                jumpHeld = false;
+                quickDropping = false;
+            }
+            else if (IsGrounded() || Time.time <= coyoteUntil)
+            {
+                jumpBufferUntil = Time.time + JumpBufferTime;
+            }
+            else
+            {
+                phase?.Swap();
+            }
+        }
 
-        if (keyboard != null && keyboard.sKey.wasPressedThisFrame && !IsGrounded())
+        if (keyboard != null && keyboard.sKey.wasPressedThisFrame && !IsGrounded()
+            && (DualPhaseController.Current == null || !DualPhaseController.Current.Frozen))
             quickDropping = true;
 
         if (moveInput < 0f)
@@ -181,6 +203,29 @@ public class PlayerWalk : MonoBehaviour
             return;
         }
 
+        var phase = DualPhaseController.Current;
+        if (phase != null && phase.Frozen)
+        {
+            body.linearVelocity = Vector2.zero;
+            body.gravityScale = 0f;
+            body.position = phase.HoldPosition;
+            jumpBufferUntil = 0f;
+            quickDropping = false;
+            return;
+        }
+
+        if (dropFrame)
+        {
+            dropFrame = false;
+            jumpBufferUntil = 0f;
+            coyoteUntil = 0f;
+            jumpUsed = true;
+            quickDropping = false;
+            body.gravityScale = fallGravityScale;
+            body.linearVelocity = Vector2.zero;
+            return;
+        }
+
         bool grounded = IsGrounded();
         if (settleFrames > 0)
         {
@@ -192,6 +237,10 @@ public class PlayerWalk : MonoBehaviour
             jumpHeld = false;
         }
 
+        // A ceiling that cancels the lift must not spend the jump.
+        if (jumpUsed && grounded && body.linearVelocity.y <= 0.05f)
+            jumpUsed = false;
+
         if (grounded && !jumpUsed)
             coyoteUntil = Time.time + coyoteTime;
         if (!grounded)
@@ -202,13 +251,14 @@ public class PlayerWalk : MonoBehaviour
 
         var velocity = body.linearVelocity;
         velocity.x = moveInput * moveSpeed;
+        bool jumped = false;
         if (Time.time <= jumpBufferUntil && Time.time <= coyoteUntil)
         {
             velocity.y = jumpSpeed;
             jumpBufferUntil = 0f;
             coyoteUntil = 0f;
             jumpUsed = true;
-            Jumped?.Invoke();
+            jumped = true;
         }
 
         if (quickDropping && grounded)
@@ -230,6 +280,16 @@ public class PlayerWalk : MonoBehaviour
         }
 
         body.linearVelocity = velocity;
+        if (jumped)
+            Jumped?.Invoke();
+        if (DualPhaseController.Current != null && DualPhaseController.Current.Frozen)
+        {
+            body.linearVelocity = Vector2.zero;
+            body.gravityScale = 0f;
+            body.position = DualPhaseController.Current.HoldPosition;
+            jumpBufferUntil = 0f;
+            return;
+        }
         TryStepOverSeam();
 
         if (Doorway.Contains(body.position))
@@ -442,6 +502,9 @@ public class PlayerWalk : MonoBehaviour
         body.position = spawnPosition;
         transform.position = spawnPosition;
         body.linearVelocity = Vector2.zero;
+        body.gravityScale = fallGravityScale;
+        dropFrame = false;
+        DualPhaseController.Current?.ClearHold();
         jumpBufferUntil = 0f;
         coyoteUntil = 0f;
         jumpUsed = false;
@@ -451,7 +514,7 @@ public class PlayerWalk : MonoBehaviour
 
     KillZone FindKillZone()
     {
-        var zones = FindObjectsByType<KillZone>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        var zones = FindObjectsByType<KillZone>(FindObjectsInactive.Include);
         for (int i = 0; i < zones.Length; i++)
         {
             if (zones[i].gameObject.scene == gameObject.scene)
@@ -598,11 +661,11 @@ public class PlayerWalk : MonoBehaviour
 
     void EnsureTilemapColliders()
     {
-        var maps = FindObjectsByType<Tilemap>(FindObjectsSortMode.None);
+        var maps = FindObjectsByType<Tilemap>();
         for (int i = 0; i < maps.Length; i++)
         {
             var map = maps[i];
-            if (map.gameObject.scene != gameObject.scene)
+            if (map.gameObject.scene != gameObject.scene || ParallaxLayer.IsBackground(map))
                 continue;
 
             var groundBody = map.GetComponent<Rigidbody2D>();

@@ -46,7 +46,7 @@ public class SpawnDoor : MonoBehaviour
 
     static bool TryBottomCenter(Scene scene, out Vector3 bottom)
     {
-        var doors = Object.FindObjectsByType<SpawnDoor>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        var doors = Object.FindObjectsByType<SpawnDoor>(FindObjectsInactive.Include);
         for (int i = 0; i < doors.Length; i++)
         {
             if (doors[i].gameObject.scene != scene)
@@ -62,7 +62,7 @@ public class SpawnDoor : MonoBehaviour
     static bool TryTileBottom(Scene scene, out Vector3 bottom)
     {
         bottom = Vector3.zero;
-        var maps = Object.FindObjectsByType<Tilemap>(FindObjectsSortMode.None);
+        var maps = Object.FindObjectsByType<Tilemap>();
         bool found = false;
         float minX = float.PositiveInfinity;
         float maxX = float.NegativeInfinity;
@@ -71,7 +71,7 @@ public class SpawnDoor : MonoBehaviour
         for (int i = 0; i < maps.Length; i++)
         {
             var map = maps[i];
-            if (map.gameObject.scene != scene)
+            if (map.gameObject.scene != scene || ParallaxLayer.IsBackground(map))
                 continue;
 
             foreach (var cell in map.cellBounds.allPositionsWithin)

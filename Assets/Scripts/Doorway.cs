@@ -33,11 +33,11 @@ public static class Doorway
     public static void MakePassable(Scene scene)
     {
         openings.Clear();
-        var maps = Object.FindObjectsByType<Tilemap>(FindObjectsSortMode.None);
+        var maps = Object.FindObjectsByType<Tilemap>();
         for (int i = 0; i < maps.Length; i++)
         {
             var map = maps[i];
-            if (map.gameObject.scene != scene)
+            if (map.gameObject.scene != scene || ParallaxLayer.IsBackground(map))
                 continue;
 
             cells.Clear();
