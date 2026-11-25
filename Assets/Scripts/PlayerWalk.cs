@@ -11,6 +11,10 @@ public class PlayerWalk : MonoBehaviour
     public static event System.Action Jumped;
 
     [SerializeField] float moveSpeed = 0.4f;
+    [SerializeField] bool useMomentum;
+    [SerializeField] float momentumAcceleration = 1.8f;
+    [SerializeField] float momentumBrake = 2.2f;
+    [SerializeField] float momentumReverse = 1.5f;
     [SerializeField] float jumpSpeed = 1.55f;
     [SerializeField] float coyoteTime = 0.12f;
     [SerializeField] float riseGravityScale = 0.35f;
@@ -57,6 +61,24 @@ public class PlayerWalk : MonoBehaviour
     float landingUntil;
     int settleFrames;
     bool dropFrame;
+    MomentumTrail speedTrail;
+    SpeedWind speedWind;
+    float turnCarry;
+    float cameraZoomVelocity;
+    float cameraLook;
+    float cameraLookVelocity;
+
+    public float HorizontalSpeed => body == null ? 0f : Mathf.Abs(body.linearVelocity.x);
+
+    public float MomentumAmount
+    {
+        get
+        {
+            if (!useMomentum)
+                return 0f;
+            return Mathf.Clamp01(HorizontalSpeed / 1.6f);
+        }
+    }
 
     void Awake()
     {
@@ -76,6 +98,14 @@ public class PlayerWalk : MonoBehaviour
 
     void Start()
     {
+        if (gameObject.scene.name == "Level_02")
+            useMomentum = true;
+        if (useMomentum)
+        {
+            speedTrail = MomentumTrail.Attach(this, animatedRenderer);
+            speedWind = SpeedWind.Attach(this);
+        }
+
         spawnPosition = transform.position;
         EnsureTilemapColliders();
         bool fromAbove = restartFromAbove;
@@ -142,7 +172,7 @@ public class PlayerWalk : MonoBehaviour
             {
                 jumpBufferUntil = Time.time + JumpBufferTime;
             }
-            else
+            else if (DualPhaseController.AlternatingEnabled)
             {
                 phase?.Swap();
             }
@@ -152,7 +182,9 @@ public class PlayerWalk : MonoBehaviour
             && (DualPhaseController.Current == null || !DualPhaseController.Current.Frozen))
             quickDropping = true;
 
-        if (moveInput < 0f)
+        if (useMomentum && body != null && Mathf.Abs(body.linearVelocity.x) > 0.12f)
+            facingLeft = body.linearVelocity.x < 0f;
+        else if (moveInput < 0f)
             facingLeft = true;
         else if (moveInput > 0f)
             facingLeft = false;
@@ -187,7 +219,8 @@ public class PlayerWalk : MonoBehaviour
         if (animatedRenderer != null)
             animatedRenderer.transform.localPosition = Vector3.zero;
 
-        bool walking = Mathf.Abs(moveInput) > 0.01f && grounded && !wasAirborne;
+        bool sliding = useMomentum && grounded && body != null && Mathf.Abs(body.linearVelocity.x) > 0.12f;
+        bool walking = grounded && !wasAirborne && (Mathf.Abs(moveInput) > 0.01f || sliding);
         Animate(walking);
     }
 
@@ -250,7 +283,7 @@ public class PlayerWalk : MonoBehaviour
             jumpBufferUntil = Time.time + JumpBufferTime;
 
         var velocity = body.linearVelocity;
-        velocity.x = moveInput * moveSpeed;
+        ApplyRunSpeed(ref velocity, grounded);
         bool jumped = false;
         if (Time.time <= jumpBufferUntil && Time.time <= coyoteUntil)
         {
@@ -390,6 +423,8 @@ public class PlayerWalk : MonoBehaviour
         moveInput = 0f;
         jumpHeld = false;
         jumpBufferUntil = 0f;
+        turnCarry = 0f;
+        speedWind?.Clear();
         if (body != null)
         {
             body.linearVelocity = Vector2.zero;
@@ -504,6 +539,9 @@ public class PlayerWalk : MonoBehaviour
         body.linearVelocity = Vector2.zero;
         body.gravityScale = fallGravityScale;
         dropFrame = false;
+        turnCarry = 0f;
+        speedTrail?.Clear();
+        speedWind?.Clear();
         DualPhaseController.Current?.ClearHold();
         jumpBufferUntil = 0f;
         coyoteUntil = 0f;
@@ -532,6 +570,8 @@ public class PlayerWalk : MonoBehaviour
 
         if (restartGlide)
         {
+            Shader.SetGlobalFloat("_SpeedStretch", 0f);
+            Shader.SetGlobalFloat("_SpeedSign", 0f);
             glideT += Time.unscaledDeltaTime / glideDuration;
             float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(glideT));
             var pos = Vector3.Lerp(glideFrom, glideTo, t);
@@ -547,7 +587,49 @@ public class PlayerWalk : MonoBehaviour
 
         CullGhost(cam);
         var cameraPosition = cam.transform.position;
-        cam.transform.position = new Vector3(transform.position.x, transform.position.y, cameraPosition.z);
+        float signed = body != null ? body.linearVelocity.x : 0f;
+        float look = 0f;
+        if (useMomentum)
+        {
+            float goal = LookAhead(signed, cam);
+            cameraLook = Mathf.SmoothDamp(cameraLook, goal, ref cameraLookVelocity, 0.45f);
+            look = cameraLook;
+            if (cam.orthographic)
+            {
+                float zoom = ZoomForSpeed(Mathf.Abs(signed));
+                cam.orthographicSize = Mathf.SmoothDamp(cam.orthographicSize, zoom, ref cameraZoomVelocity, 0.55f);
+            }
+        }
+
+        Shader.SetGlobalFloat("_SpeedStretch", useMomentum ? Mathf.Abs(signed) : 0f);
+        Shader.SetGlobalFloat("_SpeedSign", useMomentum && Mathf.Abs(signed) > 0.05f ? Mathf.Sign(signed) : 0f);
+
+        cam.transform.position = new Vector3(transform.position.x + look, transform.position.y, cameraPosition.z);
+    }
+
+    void OnDestroy()
+    {
+        Shader.SetGlobalFloat("_SpeedStretch", 0f);
+        Shader.SetGlobalFloat("_SpeedSign", 0f);
+    }
+
+    float LookAhead(float signedSpeed, Camera cam)
+    {
+        float speed = Mathf.Abs(signedSpeed);
+        if (speed < 0.08f)
+            return 0f;
+
+        float t = Mathf.Clamp01(speed / 4f);
+        float curve = t * t * (3f - 2f * t);
+        float halfWidth = cam.orthographic ? cam.orthographicSize * Mathf.Max(cam.aspect, 1f) : 1.4f;
+        return Mathf.Sign(signedSpeed) * curve * halfWidth * 0.34f;
+    }
+
+    float ZoomForSpeed(float speed)
+    {
+        float t = Mathf.Clamp01(speed / 4f);
+        float curve = t * t * (3f - 2f * t);
+        return Mathf.Lerp(playCameraSize, playCameraSize + 1.7f, curve);
     }
 
     void CullGhost(Camera cam)
@@ -636,6 +718,41 @@ public class PlayerWalk : MonoBehaviour
         }
 
         box.sharedMaterial = slideMaterial;
+    }
+
+    void ApplyRunSpeed(ref Vector2 velocity, bool grounded)
+    {
+        if (!useMomentum)
+        {
+            velocity.x = moveInput * moveSpeed;
+            return;
+        }
+
+        float dt = Time.fixedDeltaTime;
+        float current = velocity.x;
+        bool pushing = Mathf.Abs(moveInput) > 0.01f;
+        if (!pushing)
+        {
+            turnCarry = 0f;
+            if (grounded)
+                current = Mathf.MoveTowards(current, 0f, momentumBrake * dt);
+        }
+        else
+        {
+            bool opposing = current * moveInput < -0.02f;
+            if (opposing)
+                turnCarry = Mathf.Max(turnCarry, Mathf.Abs(current));
+
+            bool carrying = turnCarry > 0.2f && (opposing || Mathf.Abs(current) < turnCarry - 0.02f);
+            float rate = carrying
+                ? (grounded ? momentumReverse : momentumReverse * 0.65f)
+                : (grounded ? momentumAcceleration : momentumAcceleration * 0.3f);
+            current += moveInput * rate * dt;
+            if (!opposing && carrying && Mathf.Abs(current) >= turnCarry - 0.02f)
+                turnCarry = 0f;
+        }
+
+        velocity.x = current;
     }
 
     void TryStepOverSeam()
@@ -822,7 +939,10 @@ public class PlayerWalk : MonoBehaviour
         }
 
         frameTimer += Time.deltaTime;
-        if (frameTimer < frameTime)
+        float pace = frameTime;
+        if (useMomentum)
+            pace = frameTime / Mathf.Lerp(1f, 2.4f, MomentumAmount);
+        if (frameTimer < pace)
             return;
 
         frameTimer = 0f;

@@ -38,6 +38,9 @@ public class DualPhaseController : MonoBehaviour
     public bool Frozen => frozen;
     public Vector2 HoldPosition => holdPosition;
 
+    public static bool AlternatingEnabled =>
+        SceneManager.GetActiveScene().name != "Level_02";
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot()
     {
@@ -179,7 +182,7 @@ public class DualPhaseController : MonoBehaviour
 
     public void Swap()
     {
-        if (frozen || set == null || cells.Count == 0)
+        if (!AlternatingEnabled || frozen || set == null || cells.Count == 0)
             return;
 
         aActive = !aActive;
