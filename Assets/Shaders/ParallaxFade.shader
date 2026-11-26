@@ -4,8 +4,9 @@ Shader "DualMomentum/ParallaxFade"
     {
         _MainTex ("Sprite Texture", 2D) = "white" {}
         _Color ("Tint", Color) = (1, 1, 1, 1)
-        _Fade ("Depth Alpha", Range(0, 1)) = 0.5
-        _Edge ("Edge Fade", Range(0.4, 1.6)) = 1.05
+        _Fade ("Color Keep", Range(0, 1)) = 0.5
+        _FogColor ("Fog", Color) = (1, 0.7960785, 0.6745098, 1)
+        _Edge ("Edge Fog", Range(0.4, 1.6)) = 1.05
     }
 
     SubShader
@@ -39,6 +40,7 @@ Shader "DualMomentum/ParallaxFade"
             CBUFFER_START(UnityPerMaterial)
                 float4 _MainTex_ST;
                 float4 _Color;
+                float4 _FogColor;
                 float _Fade;
                 float _Edge;
             CBUFFER_END
@@ -69,11 +71,12 @@ Shader "DualMomentum/ParallaxFade"
             half4 Frag(Varyings input) : SV_Target
             {
                 half4 color = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv) * input.color;
+                float fog = saturate(1.0 - _Fade) * 0.7;
                 float2 screen = input.positionCS.xy / _ScreenParams.xy;
-                float2 fromCenter = (screen - 0.5) * float2(1.2, 1);
-                float distance = length(fromCenter);
-                float edgeFade = 1 - smoothstep(_Edge * 0.42, _Edge, distance);
-                color.a *= _Fade * edgeFade;
+                float2 fromCenter = (screen - 0.5) * float2(1.15, 1);
+                float edge = smoothstep(0.45, _Edge, length(fromCenter));
+                fog = saturate(fog + edge * 0.14);
+                color.rgb = lerp(color.rgb, _FogColor.rgb, fog);
                 return color;
             }
             ENDHLSL
@@ -95,6 +98,7 @@ Shader "DualMomentum/ParallaxFade"
             CBUFFER_START(UnityPerMaterial)
                 float4 _MainTex_ST;
                 float4 _Color;
+                float4 _FogColor;
                 float _Fade;
                 float _Edge;
             CBUFFER_END
@@ -125,11 +129,12 @@ Shader "DualMomentum/ParallaxFade"
             half4 Frag(Varyings input) : SV_Target
             {
                 half4 color = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv) * input.color;
+                float fog = saturate(1.0 - _Fade) * 0.7;
                 float2 screen = input.positionCS.xy / _ScreenParams.xy;
-                float2 fromCenter = (screen - 0.5) * float2(1.2, 1);
-                float distance = length(fromCenter);
-                float edgeFade = 1 - smoothstep(_Edge * 0.42, _Edge, distance);
-                color.a *= _Fade * edgeFade;
+                float2 fromCenter = (screen - 0.5) * float2(1.15, 1);
+                float edge = smoothstep(0.45, _Edge, length(fromCenter));
+                fog = saturate(fog + edge * 0.14);
+                color.rgb = lerp(color.rgb, _FogColor.rgb, fog);
                 return color;
             }
             ENDHLSL

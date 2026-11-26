@@ -3,7 +3,8 @@ using UnityEngine.Tilemaps;
 
 /// <summary>
 /// A paintable tilemap that scrolls slower than the level.
-/// Smaller factors sit further back and are more transparent.
+/// Smaller factors sit further back. Their color fades toward the
+/// peach background, like fog, instead of turning see-through.
 /// </summary>
 [DefaultExecutionOrder(200)]
 public class ParallaxLayer : MonoBehaviour

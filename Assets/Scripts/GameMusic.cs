@@ -4,7 +4,8 @@ using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Looping level music. Fades up from quiet at a level start, ducks when a level ends,
-/// and follows how fast the character is moving. A light waveshaper sits on the voice.
+/// and follows how fast the character is moving. Pause sinks it under a low-pass,
+/// like hearing it through water. A light waveshaper sits on the voice.
 /// </summary>
 public class GameMusic : MonoBehaviour
 {
@@ -15,7 +16,12 @@ public class GameMusic : MonoBehaviour
     const float LevelEntrance = 0.04f;
     const float SlowPitch = 0.84f;
     const float FastPitch = 1.32f;
+    const float DeathPitch = 0.62f;
+    const float DeathSinkSeconds = 1.15f;
     const float Drive = 1.65f;
+    const float UnderwaterHz = 560f;
+    const float OpenHz = 17000f;
+    const float MuffleSeconds = 0.28f;
 
     static readonly float DriveNorm = (float)Math.Tanh(Drive);
 
@@ -37,6 +43,19 @@ public class GameMusic : MonoBehaviour
     float fadeSeconds = FadeInSeconds;
     float pitch = 1f;
     float pitchVelocity;
+    float sinkUntil;
+    int cachedRate;
+    volatile float muffleTarget;
+    volatile float wetCoeff = 0.2f;
+    volatile float dryCoeff = 1f;
+    volatile float muffleFollow = 0.0001f;
+    volatile float wobbleStep;
+    float muffle;
+    float wobblePhase;
+    float lowLeft;
+    float lowRight;
+    float lowLeft2;
+    float lowRight2;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot()
@@ -50,6 +69,12 @@ public class GameMusic : MonoBehaviour
     {
         UserVolume = Mathf.Clamp01(value);
         PlayerPrefs.SetFloat(VolumeKey, UserVolume);
+    }
+
+    public static void Sink()
+    {
+        var music = Ensure();
+        music.sinkUntil = Time.unscaledTime + DeathSinkSeconds;
     }
 
     public static void Lower()
@@ -129,8 +154,11 @@ public class GameMusic : MonoBehaviour
         if (player == null)
             player = FindAnyObjectByType<PlayerWalk>();
 
+        bool sinking = Time.unscaledTime < sinkUntil;
         float targetPitch = 1f;
-        if (player != null)
+        if (sinking)
+            targetPitch = DeathPitch;
+        else if (player != null)
         {
             float speed = player.HorizontalSpeed;
             if (speed < 0.12f)
@@ -143,13 +171,63 @@ public class GameMusic : MonoBehaviour
             }
         }
 
-        pitch = Mathf.SmoothDamp(pitch, targetPitch, ref pitchVelocity, 0.45f, Mathf.Infinity, Time.unscaledDeltaTime);
+        pitch = Mathf.SmoothDamp(pitch, targetPitch, ref pitchVelocity, sinking ? 0.2f : 0.45f, Mathf.Infinity, Time.unscaledDeltaTime);
         source.pitch = Mathf.Clamp(pitch, 0.5f, 2f);
+        muffleTarget = PauseMenu.IsPaused || sinking ? 1f : 0f;
+        PrepareMuffle();
+    }
+
+    void PrepareMuffle()
+    {
+        int rate = AudioSettings.outputSampleRate;
+        if (rate < 8000)
+            rate = 48000;
+        if (rate == cachedRate)
+            return;
+
+        cachedRate = rate;
+        wetCoeff = 1f - (float)Math.Exp(-2.0 * Math.PI * UnderwaterHz / rate);
+        dryCoeff = 1f - (float)Math.Exp(-2.0 * Math.PI * OpenHz / rate);
+        muffleFollow = 1f / (rate * MuffleSeconds);
+        wobbleStep = (float)(2.0 * Math.PI * 0.35 / rate);
     }
 
     void OnAudioFilterRead(float[] data, int channels)
     {
-        for (int i = 0; i < data.Length; i++)
-            data[i] = (float)Math.Tanh(data[i] * Drive) / DriveNorm;
+        float target = muffleTarget;
+        float wet = wetCoeff;
+        float dry = dryCoeff;
+        float follow = muffleFollow;
+        float step = wobbleStep;
+        int count = data.Length;
+
+        if (channels >= 2)
+        {
+            for (int i = 0; i + 1 < count; i += channels)
+            {
+                muffle += (target - muffle) * follow;
+                wobblePhase += step;
+                float breath = 0.86f + 0.14f * (float)Math.Sin(wobblePhase);
+                float coeff = dry + ((wet * breath) - dry) * muffle;
+                data[i] = Muffle(data[i], coeff, ref lowLeft, ref lowLeft2);
+                data[i + 1] = Muffle(data[i + 1], coeff, ref lowRight, ref lowRight2);
+            }
+            return;
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            muffle += (target - muffle) * follow;
+            float coeff = dry + (wet - dry) * muffle;
+            data[i] = Muffle(data[i], coeff, ref lowLeft, ref lowLeft2);
+        }
+    }
+
+    static float Muffle(float sample, float coeff, ref float pole, ref float pole2)
+    {
+        float driven = (float)Math.Tanh(sample * Drive) / DriveNorm;
+        pole += coeff * (driven - pole);
+        pole2 += coeff * (pole - pole2);
+        return pole2;
     }
 }

@@ -23,12 +23,19 @@ public class PauseMenu : MonoBehaviour
     [SerializeField] Sprite speakerLoudSprite;
     [SerializeField] Sprite speakerMutedSprite;
 
+    const float ShadeSeconds = 0.14f;
+    const float ShadeStrength = 0.45f;
+
     GameObject choices;
+    CanvasGroup choicesGroup;
+    Image shade;
     GameObject pauseButton;
     Button backwardButton;
     Button forwardButton;
     Image speakerImage;
     Sprite whiteSprite;
+    float shadeT;
+    float shadeTarget;
 
     void Awake()
     {
@@ -55,14 +62,16 @@ public class PauseMenu : MonoBehaviour
             return;
         }
 
-        if (!IsPaused && pauseButton != null && !pauseButton.activeSelf)
+        TickShade();
+
+        if (shadeTarget <= 0f && shadeT <= 0f && pauseButton != null && !pauseButton.activeSelf)
             pauseButton.SetActive(true);
 
         var keyboard = Keyboard.current;
         if (keyboard == null || !keyboard.escapeKey.wasPressedThisFrame)
             return;
 
-        if (IsPaused)
+        if (shadeTarget > 0f)
             Resume();
         else
             Pause();
@@ -75,6 +84,7 @@ public class PauseMenu : MonoBehaviour
 
         IsPaused = true;
         Time.timeScale = 0f;
+        shadeTarget = 1f;
         choices.SetActive(true);
         if (pauseButton != null)
             pauseButton.SetActive(false);
@@ -83,11 +93,62 @@ public class PauseMenu : MonoBehaviour
 
     public void Resume()
     {
+        shadeTarget = 0f;
+    }
+
+    void CloseImmediate()
+    {
+        shadeTarget = 0f;
+        shadeT = 0f;
         IsPaused = false;
-        Time.timeScale = 1f;
-        choices.SetActive(false);
-        if (pauseButton != null)
-            pauseButton.SetActive(true);
+        if (!LevelTutorial.Blocking)
+            Time.timeScale = 1f;
+        if (shade != null)
+        {
+            var color = shade.color;
+            color.a = 0f;
+            shade.color = color;
+            shade.raycastTarget = false;
+        }
+
+        if (choicesGroup != null)
+        {
+            choicesGroup.alpha = 0f;
+            choicesGroup.blocksRaycasts = false;
+            choicesGroup.interactable = false;
+        }
+
+        if (choices != null)
+            choices.SetActive(false);
+    }
+
+    void TickShade()
+    {
+        if (shade == null)
+            return;
+
+        float rate = ShadeSeconds <= 0.01f ? 1f : Time.unscaledDeltaTime / ShadeSeconds;
+        shadeT = Mathf.MoveTowards(shadeT, shadeTarget, rate);
+        var color = shade.color;
+        color.a = ShadeStrength * shadeT;
+        shade.color = color;
+        shade.raycastTarget = shadeT > 0.02f;
+        if (choicesGroup != null)
+        {
+            choicesGroup.alpha = shadeT;
+            choicesGroup.blocksRaycasts = shadeT > 0.2f;
+            choicesGroup.interactable = shadeT > 0.2f;
+        }
+
+        if (shadeTarget <= 0f && shadeT <= 0f && IsPaused)
+        {
+            IsPaused = false;
+            if (!LevelTutorial.Blocking)
+                Time.timeScale = 1f;
+            choices.SetActive(false);
+            if (pauseButton != null)
+                pauseButton.SetActive(true);
+        }
     }
 
     void RefreshLevelButtons()
@@ -107,15 +168,13 @@ public class PauseMenu : MonoBehaviour
 
     void Go(int direction)
     {
-        Time.timeScale = 1f;
-        IsPaused = false;
+        CloseImmediate();
         PlayerWalk.LoadAdjacentLevel(gameObject.scene.name, direction);
     }
 
     void GoHome()
     {
-        Time.timeScale = 1f;
-        IsPaused = false;
+        CloseImmediate();
         SceneManager.LoadScene("Main_Menu");
     }
 
@@ -154,15 +213,21 @@ public class PauseMenu : MonoBehaviour
         choicesRect.offsetMax = Vector2.zero;
 
         var shadeObject = new GameObject("Shade", typeof(RectTransform));
-        shadeObject.transform.SetParent(choices.transform, false);
+        shadeObject.transform.SetParent(canvasObject.transform, false);
         var shadeRect = shadeObject.GetComponent<RectTransform>();
         shadeRect.anchorMin = Vector2.zero;
         shadeRect.anchorMax = Vector2.one;
         shadeRect.offsetMin = Vector2.zero;
         shadeRect.offsetMax = Vector2.zero;
-        var shade = shadeObject.AddComponent<Image>();
-        shade.color = new Color(0f, 0f, 0f, 0.45f);
-        shade.raycastTarget = true;
+        shade = shadeObject.AddComponent<Image>();
+        shade.color = new Color(0f, 0f, 0f, 0f);
+        shade.raycastTarget = false;
+        shadeObject.transform.SetAsFirstSibling();
+
+        choicesGroup = choices.AddComponent<CanvasGroup>();
+        choicesGroup.alpha = 0f;
+        choicesGroup.interactable = false;
+        choicesGroup.blocksRaycasts = false;
 
         backwardButton = CreateIconButton(choices.transform, backwardSprite, new Vector2(-150f, 0f), () => Go(-1));
         CreateIconButton(choices.transform, playSprite, Vector2.zero, Resume);

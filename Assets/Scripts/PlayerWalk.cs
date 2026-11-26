@@ -544,6 +544,7 @@ public class PlayerWalk : MonoBehaviour
             return;
 
         DeathSound.Play();
+        GameMusic.Sink();
         leftGround = false;
         heavyLand = false;
         GameSfx.SetFalling(false);
