@@ -535,11 +535,13 @@ public class PlayerWalk : MonoBehaviour
             float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(glideT));
             var pos = Vector3.Lerp(glideFrom, glideTo, t);
             cam.transform.position = new Vector3(pos.x, pos.y, glideFrom.z);
+            SnapCamera(cam);
             CullGhost(cam);
             if (glideT >= 1f)
             {
                 ReleaseFall();
                 cam.transform.position = new Vector3(transform.position.x, transform.position.y, glideFrom.z);
+                SnapCamera(cam);
             }
             return;
         }
@@ -564,6 +566,19 @@ public class PlayerWalk : MonoBehaviour
         Shader.SetGlobalFloat("_SpeedSign", useMomentum && Mathf.Abs(signed) > 0.05f ? Mathf.Sign(signed) : 0f);
 
         cam.transform.position = new Vector3(transform.position.x + look, transform.position.y, cameraPosition.z);
+        SnapCamera(cam);
+    }
+
+    static void SnapCamera(Camera cam)
+    {
+        if (!cam.orthographic || Screen.height < 1)
+            return;
+
+        float step = cam.orthographicSize * 2f / Screen.height;
+        var position = cam.transform.position;
+        position.x = Mathf.Round(position.x / step) * step;
+        position.y = Mathf.Round(position.y / step) * step;
+        cam.transform.position = position;
     }
 
     void OnDestroy()
