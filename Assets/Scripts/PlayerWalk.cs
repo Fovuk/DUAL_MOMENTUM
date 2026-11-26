@@ -60,7 +60,6 @@ public class PlayerWalk : MonoBehaviour
     bool waitForJumpRelease;
     float landingUntil;
     int settleFrames;
-    bool dropFrame;
     MomentumTrail speedTrail;
     SpeedWind speedWind;
     float turnCarry;
@@ -157,29 +156,22 @@ public class PlayerWalk : MonoBehaviour
         }
         else if (keyboard != null && keyboard.wKey.wasPressedThisFrame)
         {
-            var phase = DualPhaseController.Current;
-            if (phase != null && phase.Frozen)
-            {
-                phase.ReleaseDrop();
-                dropFrame = true;
-                waitForJumpRelease = true;
-                jumpBufferUntil = 0f;
-                coyoteUntil = 0f;
-                jumpHeld = false;
-                quickDropping = false;
-            }
-            else if (IsGrounded() || Time.time <= coyoteUntil)
+            if (IsGrounded() || Time.time <= coyoteUntil)
             {
                 jumpBufferUntil = Time.time + JumpBufferTime;
             }
             else if (DualPhaseController.AlternatingEnabled)
             {
-                phase?.Swap();
+                DualPhaseController.Current?.Swap();
+                waitForJumpRelease = true;
+                jumpHeld = false;
+                jumpBufferUntil = 0f;
+                coyoteUntil = 0f;
+                jumpUsed = true;
             }
         }
 
-        if (keyboard != null && keyboard.sKey.wasPressedThisFrame && !IsGrounded()
-            && (DualPhaseController.Current == null || !DualPhaseController.Current.Frozen))
+        if (keyboard != null && keyboard.sKey.wasPressedThisFrame && !IsGrounded())
             quickDropping = true;
 
         if (useMomentum && body != null && Mathf.Abs(body.linearVelocity.x) > 0.12f)
@@ -233,29 +225,6 @@ public class PlayerWalk : MonoBehaviour
         {
             body.linearVelocity = Vector2.zero;
             body.gravityScale = 0f;
-            return;
-        }
-
-        var phase = DualPhaseController.Current;
-        if (phase != null && phase.Frozen)
-        {
-            body.linearVelocity = Vector2.zero;
-            body.gravityScale = 0f;
-            body.position = phase.HoldPosition;
-            jumpBufferUntil = 0f;
-            quickDropping = false;
-            return;
-        }
-
-        if (dropFrame)
-        {
-            dropFrame = false;
-            jumpBufferUntil = 0f;
-            coyoteUntil = 0f;
-            jumpUsed = true;
-            quickDropping = false;
-            body.gravityScale = fallGravityScale;
-            body.linearVelocity = Vector2.zero;
             return;
         }
 
@@ -315,14 +284,6 @@ public class PlayerWalk : MonoBehaviour
         body.linearVelocity = velocity;
         if (jumped)
             Jumped?.Invoke();
-        if (DualPhaseController.Current != null && DualPhaseController.Current.Frozen)
-        {
-            body.linearVelocity = Vector2.zero;
-            body.gravityScale = 0f;
-            body.position = DualPhaseController.Current.HoldPosition;
-            jumpBufferUntil = 0f;
-            return;
-        }
         TryStepOverSeam();
 
         if (Doorway.Contains(body.position))
@@ -538,11 +499,9 @@ public class PlayerWalk : MonoBehaviour
         transform.position = spawnPosition;
         body.linearVelocity = Vector2.zero;
         body.gravityScale = fallGravityScale;
-        dropFrame = false;
         turnCarry = 0f;
         speedTrail?.Clear();
         speedWind?.Clear();
-        DualPhaseController.Current?.ClearHold();
         jumpBufferUntil = 0f;
         coyoteUntil = 0f;
         jumpUsed = false;

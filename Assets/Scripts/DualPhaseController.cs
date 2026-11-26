@@ -4,10 +4,10 @@ using UnityEngine.SceneManagement;
 using UnityEngine.Tilemaps;
 
 /// <summary>
-/// Swaps the two palette tiles on every jump. The inactive color fades,
-/// loses its collider, and stays that way. A tile is either solid or not.
-/// Being inside a tile does not undo the swap: the body freezes there
-/// until the next W, then drops from rest.
+/// Swaps the two palette tiles on every jump. The inactive color fades
+/// and loses its collider. A tile is either solid or not.
+/// If the body is inside a tile as it turns solid, the tile still solidifies
+/// and the body is popped a short way up so the solver does not fling it.
 /// </summary>
 [DefaultExecutionOrder(100)]
 public class DualPhaseController : MonoBehaviour
@@ -28,15 +28,12 @@ public class DualPhaseController : MonoBehaviour
     float target;
     bool fading;
     readonly HashSet<Tilemap> dirtyMaps = new HashSet<Tilemap>();
-    readonly HashSet<int> openForPlayer = new HashSet<int>();
-    bool frozen;
-    bool slipping;
-    Vector2 holdPosition;
     Rigidbody2D player;
     BoxCollider2D playerBox;
     public static DualPhaseController Current { get; private set; }
-    public bool Frozen => frozen;
-    public Vector2 HoldPosition => holdPosition;
+    const float PopSpeed = 0.85f;
+    const float PopSkin = 0.02f;
+    int swappedFrame = -1;
 
     public static bool AlternatingEnabled =>
         SceneManager.GetActiveScene().name != "Level_02";
@@ -112,67 +109,17 @@ public class DualPhaseController : MonoBehaviour
             fading = false;
     }
 
-    void FixedUpdate()
-    {
-        if (player == null)
-            CachePlayer();
-
-        if (frozen && player != null)
-        {
-            player.position = holdPosition;
-            player.linearVelocity = Vector2.zero;
-            player.gravityScale = 0f;
-            return;
-        }
-
-        if (!slipping || openForPlayer.Count == 0)
-            return;
-
-        if (StillInOpenCells())
-            return;
-
-        openForPlayer.Clear();
-        slipping = false;
-        ApplyColliders();
-    }
-
-    public void ClearHold()
-    {
-        bool open = openForPlayer.Count > 0;
-        frozen = false;
-        slipping = false;
-        openForPlayer.Clear();
-        if (open)
-            ApplyColliders();
-    }
-
     public void ResetPhase()
     {
         aActive = true;
         shown = 0f;
         target = 0f;
         fading = false;
-        ClearHold();
         if (set == null || cells.Count == 0)
             return;
 
         ApplyColors();
         ApplyColliders();
-    }
-
-    public void ReleaseDrop()
-    {
-        if (!frozen)
-            return;
-
-        frozen = false;
-        slipping = openForPlayer.Count > 0;
-        CachePlayer();
-        if (player == null)
-            return;
-
-        player.linearVelocity = Vector2.zero;
-        player.gravityScale = 0.9f;
     }
 
     void OnJump()
@@ -182,14 +129,17 @@ public class DualPhaseController : MonoBehaviour
 
     public void Swap()
     {
-        if (!AlternatingEnabled || frozen || set == null || cells.Count == 0)
+        if (!AlternatingEnabled || set == null || cells.Count == 0)
+            return;
+        if (swappedFrame == Time.frameCount)
             return;
 
+        swappedFrame = Time.frameCount;
         aActive = !aActive;
         target = aActive ? 0f : 1f;
         fading = true;
         ApplyColliders();
-        TryFreezeInside();
+        PopOutOfSolid();
     }
 
     void Collect()
@@ -239,7 +189,7 @@ public class DualPhaseController : MonoBehaviour
         for (int i = 0; i < cells.Count; i++)
         {
             var cell = cells[i];
-            bool solid = (cell.IsA ? aActive : !aActive) && !openForPlayer.Contains(i);
+            bool solid = cell.IsA ? aActive : !aActive;
             if (cell.HasState && cell.SolidApplied == solid)
                 continue;
 
@@ -271,59 +221,67 @@ public class DualPhaseController : MonoBehaviour
         return Tile.ColliderType.Sprite;
     }
 
-    void TryFreezeInside()
+    void PopOutOfSolid()
     {
         if (!CachePlayer())
             return;
 
-        Vector2 center = playerBox.bounds.center;
-        int seed = -1;
+        var box = playerBox.bounds;
+        Vector2 center = box.center;
+        float liftTo = float.NegativeInfinity;
+        float pushX = 0f;
+
         for (int i = 0; i < cells.Count; i++)
         {
-            if (!PointInCell(CellWorldBounds(cells[i]), center))
+            var cell = cells[i];
+            bool solid = cell.IsA ? aActive : !aActive;
+            if (!solid)
                 continue;
-            seed = i;
-            break;
+
+            var bounds = CellWorldBounds(cell);
+            if (!bounds.Intersects(box))
+                continue;
+
+            float overlapX = Mathf.Min(box.max.x, bounds.max.x) - Mathf.Max(box.min.x, bounds.min.x);
+            float overlapY = Mathf.Min(box.max.y, bounds.max.y) - Mathf.Max(box.min.y, bounds.min.y);
+            if (overlapX <= 0.012f || overlapY <= 0.012f)
+                continue;
+
+            bool inColumn = center.x > bounds.min.x && center.x < bounds.max.x;
+            if (inColumn)
+            {
+                liftTo = Mathf.Max(liftTo, bounds.max.y);
+                continue;
+            }
+
+            float dir = center.x >= bounds.center.x ? 1f : -1f;
+            float need = dir * (overlapX + 0.004f);
+            if (Mathf.Abs(need) > Mathf.Abs(pushX))
+                pushX = need;
         }
 
-        if (seed < 0)
+        if (liftTo > float.NegativeInfinity)
+        {
+            float lift = liftTo + PopSkin - box.min.y;
+            if (lift > 0f)
+                player.position += Vector2.up * lift;
+
+            var velocity = player.linearVelocity;
+            velocity.y = Mathf.Max(velocity.y, PopSpeed);
+            player.linearVelocity = velocity;
+            Physics2D.SyncTransforms();
+            return;
+        }
+
+        if (Mathf.Abs(pushX) <= 0.0001f)
             return;
 
-        var probe = playerBox.bounds;
-        openForPlayer.Clear();
-        for (int i = 0; i < cells.Count; i++)
-        {
-            if (CellWorldBounds(cells[i]).Intersects(probe))
-                openForPlayer.Add(i);
-        }
-
-        if (openForPlayer.Count == 0)
-            return;
-
-        frozen = true;
-        slipping = false;
-        holdPosition = player.position;
-        player.linearVelocity = Vector2.zero;
-        player.gravityScale = 0f;
-        ApplyColliders();
-    }
-
-    bool StillInOpenCells()
-    {
-        if (!CachePlayer())
-            return true;
-
-        var probe = playerBox.bounds;
-        probe.Expand(0.06f);
-        foreach (int index in openForPlayer)
-        {
-            if ((uint)index >= (uint)cells.Count)
-                continue;
-            if (CellWorldBounds(cells[index]).Intersects(probe))
-                return true;
-        }
-
-        return false;
+        player.position += new Vector2(pushX, 0f);
+        var slide = player.linearVelocity;
+        if (pushX * slide.x < 0f)
+            slide.x = 0f;
+        player.linearVelocity = slide;
+        Physics2D.SyncTransforms();
     }
 
     bool CachePlayer()
@@ -350,12 +308,5 @@ public class DualPhaseController : MonoBehaviour
             size.y = 0.1f;
         size.z = 0.2f;
         return new Bounds(center, size);
-    }
-
-    static bool PointInCell(Bounds cell, Vector2 point)
-    {
-        const float inset = 0.004f;
-        return point.x > cell.min.x + inset && point.x < cell.max.x - inset
-            && point.y > cell.min.y + inset && point.y < cell.max.y - inset;
     }
 }
