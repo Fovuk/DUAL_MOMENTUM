@@ -24,6 +24,7 @@ public class LevelFade : MonoBehaviour
         if (string.IsNullOrEmpty(sceneName) || active != null)
             return;
 
+        GameMusic.Lower();
         var root = new GameObject("LevelFade");
         DontDestroyOnLoad(root);
         active = root.AddComponent<LevelFade>();

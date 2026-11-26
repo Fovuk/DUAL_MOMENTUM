@@ -47,6 +47,7 @@ public class PlayerWalk : MonoBehaviour
     float coyoteUntil;
     bool jumpUsed;
     int frameIndex;
+    int stepFrame;
     float moveInput;
     float groundedTime;
     bool jumpHeld;
@@ -57,11 +58,14 @@ public class PlayerWalk : MonoBehaviour
     bool wasMoving;
     bool finished;
     bool quickDropping;
+    bool leftGround;
+    bool heavyLand;
     bool waitForJumpRelease;
     float landingUntil;
     int settleFrames;
     MomentumTrail speedTrail;
     SpeedWind speedWind;
+    WalkDust walkDust;
     float turnCarry;
     float cameraZoomVelocity;
     float cameraLook;
@@ -97,13 +101,16 @@ public class PlayerWalk : MonoBehaviour
 
     void Start()
     {
-        if (gameObject.scene.name == "Level_02")
+        string scene = gameObject.scene.name;
+        if (scene == "Level_02" || scene == "Level_03")
             useMomentum = true;
         if (useMomentum)
         {
             speedTrail = MomentumTrail.Attach(this, animatedRenderer);
             speedWind = SpeedWind.Attach(this);
         }
+
+        walkDust = WalkDust.Attach(this);
 
         spawnPosition = transform.position;
         EnsureTilemapColliders();
@@ -133,8 +140,11 @@ public class PlayerWalk : MonoBehaviour
 
     void Update()
     {
-        if (PauseMenu.IsPaused)
+        if (PauseMenu.IsPaused || LevelTutorial.Blocking)
+        {
+            GameSfx.SetFalling(false);
             return;
+        }
 
         var keyboard = Keyboard.current;
         if (keyboard != null && keyboard.rKey.wasPressedThisFrame)
@@ -177,8 +187,11 @@ public class PlayerWalk : MonoBehaviour
             }
         }
 
-        if (keyboard != null && keyboard.sKey.wasPressedThisFrame && !IsGrounded())
+        if (keyboard != null && keyboard.sKey.wasPressedThisFrame && !IsGrounded() && !quickDropping)
+        {
             quickDropping = true;
+            GameSfx.QuickDrop();
+        }
 
         if (useMomentum && body != null && Mathf.Abs(body.linearVelocity.x) > 0.12f)
             facingLeft = body.linearVelocity.x < 0f;
@@ -224,7 +237,7 @@ public class PlayerWalk : MonoBehaviour
 
     void FixedUpdate()
     {
-        if (body == null || PauseMenu.IsPaused)
+        if (body == null || PauseMenu.IsPaused || LevelTutorial.Blocking)
             return;
 
         if (finished)
@@ -272,6 +285,7 @@ public class PlayerWalk : MonoBehaviour
         if (quickDropping && grounded)
         {
             quickDropping = false;
+            heavyLand = true;
             landingUntil = Time.time + LandingPoseTime;
             velocity.y = Mathf.Min(velocity.y, 0f);
         }
@@ -288,8 +302,28 @@ public class PlayerWalk : MonoBehaviour
         }
 
         body.linearVelocity = velocity;
+        bool falling = !grounded && !quickDropping && velocity.y < -0.05f;
+        GameSfx.SetFalling(falling);
+        if (grounded && leftGround)
+        {
+            leftGround = false;
+            if (heavyLand)
+                GameSfx.LandHeavy();
+            else
+                GameSfx.Land();
+            walkDust?.Land(heavyLand);
+            heavyLand = false;
+        }
+        else if (!grounded)
+        {
+            leftGround = true;
+        }
+
         if (jumped)
+        {
+            GameSfx.Jump();
             Jumped?.Invoke();
+        }
         TryStepOverSeam();
 
         if (Doorway.Contains(body.position))
@@ -321,6 +355,11 @@ public class PlayerWalk : MonoBehaviour
             return;
 
         finished = true;
+        leftGround = false;
+        heavyLand = false;
+        GameSfx.SetFalling(false);
+        GameSfx.EnterDoor();
+        GameMusic.Lower();
         moveInput = 0f;
         jumpHeld = false;
         jumpBufferUntil = 0f;
@@ -471,6 +510,9 @@ public class PlayerWalk : MonoBehaviour
         frameIndex = 0;
         wasMoving = false;
         wasAirborne = true;
+        leftGround = false;
+        heavyLand = false;
+        GameSfx.SetFalling(false);
         groundedTime = 0f;
         quickDropping = false;
         landingUntil = 0f;
@@ -501,6 +543,10 @@ public class PlayerWalk : MonoBehaviour
         if (body == null)
             return;
 
+        DeathSound.Play();
+        leftGround = false;
+        heavyLand = false;
+        GameSfx.SetFalling(false);
         body.position = spawnPosition;
         transform.position = spawnPosition;
         body.linearVelocity = Vector2.zero;
@@ -903,6 +949,7 @@ public class PlayerWalk : MonoBehaviour
         {
             frameTimer = 0f;
             frameIndex = 0;
+            stepFrame = 0;
             wasMoving = false;
             if (idleSprite != null)
                 animatedRenderer.sprite = idleSprite;
@@ -974,5 +1021,14 @@ public class PlayerWalk : MonoBehaviour
         var next = walkSprites[frameIndex];
         if (next != null)
             animatedRenderer.sprite = next;
+        stepFrame++;
+        if ((stepFrame & 1) == 1)
+        {
+            GameSfx.Step(MomentumAmount);
+            float direction = body != null && Mathf.Abs(body.linearVelocity.x) > 0.02f
+                ? Mathf.Sign(body.linearVelocity.x)
+                : (facingLeft ? -1f : 1f);
+            walkDust?.Step(Mathf.Max(HorizontalSpeed, 0.4f), direction);
+        }
     }
 }

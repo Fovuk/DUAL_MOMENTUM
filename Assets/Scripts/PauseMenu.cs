@@ -19,16 +19,22 @@ public class PauseMenu : MonoBehaviour
     [SerializeField] Sprite backwardSprite;
     [SerializeField] Sprite forwardSprite;
     [SerializeField] Sprite homeSprite;
+    [SerializeField] Sprite speakerQuietSprite;
+    [SerializeField] Sprite speakerLoudSprite;
+    [SerializeField] Sprite speakerMutedSprite;
 
     GameObject choices;
     GameObject pauseButton;
     Button backwardButton;
     Button forwardButton;
+    Image speakerImage;
+    Sprite whiteSprite;
 
     void Awake()
     {
         IsPaused = false;
-        Time.timeScale = 1f;
+        if (!LevelTutorial.Blocking)
+            Time.timeScale = 1f;
         EnsureEventSystem();
         BuildUi();
     }
@@ -36,11 +42,22 @@ public class PauseMenu : MonoBehaviour
     void OnDestroy()
     {
         IsPaused = false;
-        Time.timeScale = 1f;
+        if (!LevelTutorial.Blocking)
+            Time.timeScale = 1f;
     }
 
     void Update()
     {
+        if (LevelTutorial.Blocking)
+        {
+            if (pauseButton != null && pauseButton.activeSelf)
+                pauseButton.SetActive(false);
+            return;
+        }
+
+        if (!IsPaused && pauseButton != null && !pauseButton.activeSelf)
+            pauseButton.SetActive(true);
+
         var keyboard = Keyboard.current;
         if (keyboard == null || !keyboard.escapeKey.wasPressedThisFrame)
             return;
@@ -53,6 +70,9 @@ public class PauseMenu : MonoBehaviour
 
     public void Pause()
     {
+        if (LevelTutorial.Blocking)
+            return;
+
         IsPaused = true;
         Time.timeScale = 0f;
         choices.SetActive(true);
@@ -148,6 +168,7 @@ public class PauseMenu : MonoBehaviour
         CreateIconButton(choices.transform, playSprite, Vector2.zero, Resume);
         forwardButton = CreateIconButton(choices.transform, forwardSprite, new Vector2(150f, 0f), () => Go(1));
         CreateIconButton(choices.transform, homeSprite, new Vector2(32f, -32f), GoHome, topLeft: true);
+        BuildMusicSlider(choices.transform);
         choices.SetActive(false);
 
         pauseButton = CreateIconButton(canvasObject.transform, pauseSprite, new Vector2(32f, -32f), Pause, topLeft: true).gameObject;
@@ -187,5 +208,135 @@ public class PauseMenu : MonoBehaviour
         button.colors = colors;
         button.onClick.AddListener(onClick);
         return button;
+    }
+
+    void BuildMusicSlider(Transform parent)
+    {
+        var row = new GameObject("MusicVolume", typeof(RectTransform));
+        row.transform.SetParent(parent, false);
+        var rowRect = row.GetComponent<RectTransform>();
+        rowRect.anchorMin = new Vector2(0.5f, 0.5f);
+        rowRect.anchorMax = new Vector2(0.5f, 0.5f);
+        rowRect.pivot = new Vector2(0.5f, 0.5f);
+        rowRect.anchoredPosition = new Vector2(0f, -168f);
+        rowRect.sizeDelta = new Vector2(460f, 72f);
+
+        var iconObject = new GameObject("Speaker", typeof(RectTransform));
+        iconObject.transform.SetParent(row.transform, false);
+        var iconRect = iconObject.GetComponent<RectTransform>();
+        iconRect.anchorMin = new Vector2(0f, 0.5f);
+        iconRect.anchorMax = new Vector2(0f, 0.5f);
+        iconRect.pivot = new Vector2(0f, 0.5f);
+        iconRect.anchoredPosition = Vector2.zero;
+        iconRect.sizeDelta = new Vector2(64f, 64f);
+        speakerImage = iconObject.AddComponent<Image>();
+        speakerImage.preserveAspect = true;
+        speakerImage.raycastTarget = false;
+
+        var sliderObject = new GameObject("Slider", typeof(RectTransform));
+        sliderObject.transform.SetParent(row.transform, false);
+        var sliderRect = sliderObject.GetComponent<RectTransform>();
+        sliderRect.anchorMin = new Vector2(0f, 0.5f);
+        sliderRect.anchorMax = new Vector2(0f, 0.5f);
+        sliderRect.pivot = new Vector2(0f, 0.5f);
+        sliderRect.anchoredPosition = new Vector2(84f, 0f);
+        sliderRect.sizeDelta = new Vector2(360f, 36f);
+
+        var background = CreateBar(sliderObject.transform, "Background", new Color(0.16f, 0.1f, 0.08f, 0.92f));
+        var fillArea = new GameObject("Fill Area", typeof(RectTransform));
+        fillArea.transform.SetParent(sliderObject.transform, false);
+        var fillAreaRect = fillArea.GetComponent<RectTransform>();
+        fillAreaRect.anchorMin = Vector2.zero;
+        fillAreaRect.anchorMax = Vector2.one;
+        fillAreaRect.offsetMin = new Vector2(6f, 0f);
+        fillAreaRect.offsetMax = new Vector2(-6f, 0f);
+        var fill = CreateBar(fillArea.transform, "Fill", new Color(1f, 0.55f, 0.32f, 1f));
+        var fillRect = fill.GetComponent<RectTransform>();
+        fillRect.anchorMin = Vector2.zero;
+        fillRect.anchorMax = Vector2.one;
+        fillRect.offsetMin = Vector2.zero;
+        fillRect.offsetMax = Vector2.zero;
+
+        var handleArea = new GameObject("Handle Slide Area", typeof(RectTransform));
+        handleArea.transform.SetParent(sliderObject.transform, false);
+        var handleAreaRect = handleArea.GetComponent<RectTransform>();
+        handleAreaRect.anchorMin = Vector2.zero;
+        handleAreaRect.anchorMax = Vector2.one;
+        handleAreaRect.offsetMin = new Vector2(12f, 0f);
+        handleAreaRect.offsetMax = new Vector2(-12f, 0f);
+
+        var handleObject = new GameObject("Handle", typeof(RectTransform));
+        handleObject.transform.SetParent(handleArea.transform, false);
+        var handleRect = handleObject.GetComponent<RectTransform>();
+        handleRect.anchorMin = new Vector2(0f, 0.5f);
+        handleRect.anchorMax = new Vector2(0f, 0.5f);
+        handleRect.pivot = new Vector2(0.5f, 0.5f);
+        handleRect.sizeDelta = new Vector2(22f, 22f);
+        var handleImage = handleObject.AddComponent<Image>();
+        handleImage.sprite = White();
+        handleImage.color = Color.white;
+
+        var backgroundRect = background.GetComponent<RectTransform>();
+        backgroundRect.anchorMin = new Vector2(0f, 0.5f);
+        backgroundRect.anchorMax = new Vector2(1f, 0.5f);
+        backgroundRect.pivot = new Vector2(0.5f, 0.5f);
+        backgroundRect.sizeDelta = new Vector2(0f, 8f);
+        backgroundRect.anchoredPosition = Vector2.zero;
+
+        var hit = sliderObject.AddComponent<Image>();
+        hit.sprite = White();
+        hit.color = new Color(1f, 1f, 1f, 0.01f);
+        hit.raycastTarget = true;
+
+        var slider = sliderObject.AddComponent<Slider>();
+        slider.fillRect = fillRect;
+        slider.handleRect = handleRect;
+        slider.targetGraphic = handleImage;
+        slider.direction = Slider.Direction.LeftToRight;
+        slider.minValue = 0f;
+        slider.maxValue = 1f;
+        slider.SetValueWithoutNotify(GameMusic.UserVolume);
+        slider.onValueChanged.AddListener(SetMusicVolume);
+        SetMusicVolume(GameMusic.UserVolume);
+    }
+
+    Image CreateBar(Transform parent, string name, Color color)
+    {
+        var bar = new GameObject(name, typeof(RectTransform));
+        bar.transform.SetParent(parent, false);
+        var image = bar.AddComponent<Image>();
+        image.sprite = White();
+        image.color = color;
+        image.raycastTarget = name == "Background";
+        return image;
+    }
+
+    void SetMusicVolume(float value)
+    {
+        GameMusic.SetUserVolume(value);
+        if (speakerImage == null)
+            return;
+
+        Sprite icon = speakerLoudSprite;
+        if (value <= 0.001f)
+            icon = speakerMutedSprite;
+        else if (value < 0.5f)
+            icon = speakerQuietSprite;
+
+        if (icon != null)
+            speakerImage.sprite = icon;
+    }
+
+    Sprite White()
+    {
+        if (whiteSprite != null)
+            return whiteSprite;
+
+        var texture = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+        texture.SetPixel(0, 0, Color.white);
+        texture.Apply();
+        texture.filterMode = FilterMode.Point;
+        whiteSprite = Sprite.Create(texture, new Rect(0f, 0f, 1f, 1f), new Vector2(0.5f, 0.5f), 1f, 0, SpriteMeshType.FullRect);
+        return whiteSprite;
     }
 }

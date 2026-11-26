@@ -28,6 +28,6 @@ public class GameFinished : MonoBehaviour
             style.normal.textColor = Color.white;
         }
 
-        GUI.Label(new Rect(0f, Screen.height * 0.38f, Screen.width, Screen.height * 0.24f), "Oyun bitti", style);
+        GUI.Label(new Rect(0f, Screen.height * 0.38f, Screen.width, Screen.height * 0.24f), "The end", style);
     }
 }

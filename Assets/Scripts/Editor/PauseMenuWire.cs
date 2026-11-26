@@ -7,7 +7,7 @@ using UnityEngine;
 [InitializeOnLoad]
 static class PauseMenuWire
 {
-    const string SessionKey = "DUAL_MOMENTUM.PauseIconsWired.Home";
+    const string SessionKey = "DUAL_MOMENTUM.PauseIconsWired.Music";
     const string PrefabPath = "Assets/Prefabs/MainCamera.prefab";
     const string IconFolder = "Assets/Lucid-V1.2/Lucid V1.2/PNG/Flat/64";
 
@@ -32,6 +32,9 @@ static class PauseMenuWire
         var backward = LoadIcon("Backward.png");
         var forward = LoadIcon("Forward.png");
         var home = LoadIcon("Home.png");
+        var speakerQuiet = LoadIcon("Speaker-0.png");
+        var speakerLoud = LoadIcon("Speaker-1.png");
+        var speakerMuted = LoadIcon("Speaker-Crossed.png");
         if (pause == null || play == null || backward == null || forward == null || home == null)
             return;
 
@@ -46,6 +49,12 @@ static class PauseMenuWire
         serialized.FindProperty("backwardSprite").objectReferenceValue = backward;
         serialized.FindProperty("forwardSprite").objectReferenceValue = forward;
         serialized.FindProperty("homeSprite").objectReferenceValue = home;
+        if (speakerQuiet != null)
+            serialized.FindProperty("speakerQuietSprite").objectReferenceValue = speakerQuiet;
+        if (speakerLoud != null)
+            serialized.FindProperty("speakerLoudSprite").objectReferenceValue = speakerLoud;
+        if (speakerMuted != null)
+            serialized.FindProperty("speakerMutedSprite").objectReferenceValue = speakerMuted;
         serialized.ApplyModifiedPropertiesWithoutUndo();
         PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         PrefabUtility.UnloadPrefabContents(root);
