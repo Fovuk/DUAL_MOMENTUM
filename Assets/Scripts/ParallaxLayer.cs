@@ -19,7 +19,9 @@ public class ParallaxLayer : MonoBehaviour
 
     public static bool IsBackground(Component component)
     {
-        return component != null && component.GetComponent<ParallaxLayer>() != null;
+        return component != null
+            && (component.GetComponent<ParallaxLayer>() != null
+                || component.GetComponent<PassableGrid>() != null);
     }
 
     void Awake()

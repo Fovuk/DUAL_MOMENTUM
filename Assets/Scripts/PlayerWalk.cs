@@ -156,18 +156,24 @@ public class PlayerWalk : MonoBehaviour
         }
         else if (keyboard != null && keyboard.wKey.wasPressedThisFrame)
         {
-            if (IsGrounded() || Time.time <= coyoteUntil)
+            bool placedOnTop = false;
+            if (DualPhaseController.AlternatingEnabled && DualPhaseController.Current != null)
             {
-                jumpBufferUntil = Time.time + JumpBufferTime;
+                bool rising = IsGrounded() || Time.time <= coyoteUntil || (body != null && body.linearVelocity.y > 0.02f);
+                placedOnTop = DualPhaseController.Current.Swap(rising);
             }
-            else if (DualPhaseController.AlternatingEnabled)
+
+            if (placedOnTop)
             {
-                DualPhaseController.Current?.Swap();
                 waitForJumpRelease = true;
                 jumpHeld = false;
                 jumpBufferUntil = 0f;
                 coyoteUntil = 0f;
                 jumpUsed = true;
+            }
+            else if (IsGrounded() || Time.time <= coyoteUntil)
+            {
+                jumpBufferUntil = Time.time + JumpBufferTime;
             }
         }
 
