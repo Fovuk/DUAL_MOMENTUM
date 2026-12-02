@@ -132,6 +132,7 @@ GameObject:
   - component: {fileID: 1515465802}
   - component: {fileID: 1515465805}
   - component: {fileID: 1515465806}
+  - component: {fileID: 1515465807}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -182,7 +183,7 @@ Camera:
   far clip plane: 1000
   field of view: 60
   orthographic: 1
-  orthographic size: 5
+  orthographic size: 1.2
   m_Depth: -1
   m_CullingMask:
     serializedVersion: 2
@@ -207,7 +208,7 @@ Transform:
   m_GameObject: {fileID: 1515465801}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: -10}
+  m_LocalPosition: {x: 0, y: 0.08, z: -10}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -225,7 +226,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a8c31e6b7f4902a4e9c0d1b2a37465, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MainMenu
-  background: {fileID: 21300000, guid: e7c4a91b2d6f48a0b5e3c17d9f04a6b2, type: 3}
   playSprite: {fileID: 21300000, guid: 5963fabf22206814bace50db7991468d, type: 3}
   quitSprite: {fileID: 21300000, guid: 99a43c3f7f1615841a9c02e6f4d94ba3, type: 3}
 --- !u!114 &1515465806
@@ -272,6 +272,28 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
+--- !u!114 &1515465807
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1515465801}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7c1e9a04b6d84f2e8a15c0d27f384a91, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MenuStage
+  grass: {fileID: 1882369245, guid: 16745e055e4913143b603840eeade326, type: 3}
+  stone: {fileID: 597346944, guid: 16745e055e4913143b603840eeade326, type: 3}
+  pink: {fileID: 1677288894, guid: 16745e055e4913143b603840eeade326, type: 3}
+  orange: {fileID: 1882369245, guid: 16745e055e4913143b603840eeade326, type: 3}
+  cloud: {fileID: 1265856763, guid: 16745e055e4913143b603840eeade326, type: 3}
+  idle: {fileID: -3393669804764342910, guid: 45fbe038384d86247bc547e38976586f, type: 3}
+  runA: {fileID: 8724667134466148687, guid: 6399bb5a1fddfdd45afdf7d56a7be554, type: 3}
+  runB: {fileID: 1191507597351234524, guid: 04751b74fb3126841920b38bb7058964, type: 3}
+  landing: {fileID: -558852649991698011, guid: 1dd3c7b452e2d2d47b8149b329025768, type: 3}
+  enemyPrefab: {fileID: 500004, guid: f1a0c6e48d2b4b7e9a5c31d80e6f4b27, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

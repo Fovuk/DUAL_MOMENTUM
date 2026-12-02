@@ -5,8 +5,8 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// Main menu: the supplied backdrop, a centered play button, quit at the bottom right,
-/// and a vignette that drifts between the orange and pink phase colors.
+/// Main menu over a live slice of the game. Play sits in the sky, quit in the corner,
+/// and a light vignette keeps the edges dark.
 /// </summary>
 public class MainMenu : MonoBehaviour
 {
@@ -14,12 +14,13 @@ public class MainMenu : MonoBehaviour
     static readonly Color PhasePink = new Color(1f, 0.4666667f, 0.6588235f, 0.9f);
     const float CycleSeconds = 7f;
 
-    [SerializeField] Sprite background;
     [SerializeField] Sprite playSprite;
     [SerializeField] Sprite quitSprite;
 
     Image vignette;
+    Image wash;
     GameObject menuRoot;
+    bool starting;
 
     void Awake()
     {
@@ -33,49 +34,24 @@ public class MainMenu : MonoBehaviour
         if (vignette == null)
             return;
 
+        if (wash == null)
+            return;
+
         float t = Mathf.PingPong(Time.time / CycleSeconds, 1f);
         t = t * t * (3f - 2f * t);
         var color = Color.Lerp(PhaseOrange, PhasePink, t);
-        color.a = 0.38f;
-        vignette.color = color;
+        color.a = 0.1f;
+        wash.color = color;
     }
 
     public void Play()
     {
-        if (vignette != null)
-            vignette.gameObject.SetActive(false);
-        vignette = null;
+        if (starting)
+            return;
 
-        var cover = new GameObject("LevelLoadCover");
-        DontDestroyOnLoad(cover);
-        var canvas = cover.AddComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 500;
-        var scaler = cover.AddComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.matchWidthOrHeight = 0.5f;
-        var imageObject = new GameObject("Cover", typeof(RectTransform));
-        imageObject.transform.SetParent(cover.transform, false);
-        var rect = imageObject.GetComponent<RectTransform>();
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = Vector2.zero;
-        rect.offsetMax = Vector2.zero;
-        var image = imageObject.AddComponent<Image>();
-        image.sprite = background;
-        image.color = Color.white;
-        image.raycastTarget = false;
-
-        SceneManager.sceneLoaded += RemoveCover;
-        SceneManager.LoadScene("Level_01");
-
-        void RemoveCover(Scene scene, LoadSceneMode mode)
-        {
-            SceneManager.sceneLoaded -= RemoveCover;
-            if (cover != null)
-                Destroy(cover);
-        }
+        starting = true;
+        var blackout = MenuBlackout.Show();
+        GameMusic.DepartForLevel(blackout.LevelReady);
     }
 
     public void Quit()
@@ -103,7 +79,7 @@ public class MainMenu : MonoBehaviour
         menuRoot = canvasObject;
         var canvas = canvasObject.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 0;
+        canvas.sortingOrder = 20;
 
         var scaler = canvasObject.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -111,19 +87,25 @@ public class MainMenu : MonoBehaviour
         scaler.matchWidthOrHeight = 0.5f;
         canvasObject.AddComponent<GraphicRaycaster>();
 
-        var backdrop = CreateStretch(canvasObject.transform, "Background");
-        var backdropImage = backdrop.gameObject.AddComponent<Image>();
-        backdropImage.sprite = background;
-        backdropImage.preserveAspect = false;
-        backdropImage.raycastTarget = false;
-        backdropImage.color = Color.white;
+        var stage = GetComponent<MenuStage>();
+        if (stage != null)
+            stage.Play();
+
+        var washRect = CreateStretch(canvasObject.transform, "Wash");
+        wash = washRect.gameObject.AddComponent<Image>();
+        wash.sprite = WhiteSprite();
+        wash.raycastTarget = false;
+        wash.color = new Color(PhaseOrange.r, PhaseOrange.g, PhaseOrange.b, 0.1f);
 
         vignette = CreateStretch(canvasObject.transform, "Vignette").gameObject.AddComponent<Image>();
         vignette.sprite = VignetteSprite();
         vignette.raycastTarget = false;
-        vignette.color = PhaseOrange;
+        vignette.color = new Color(0f, 0f, 0f, 1f);
 
-        CreateIcon(canvasObject.transform, playSprite, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(150f, 150f), Play);
+        const float playHeight = 180f;
+        float playWidth = playHeight * (32f / 56f);
+        float playShift = playWidth * ((16f - 11.38f) / 32f);
+        CreateIcon(canvasObject.transform, playSprite, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(playShift, 0f), new Vector2(playWidth, playHeight), Play);
         CreateIcon(canvasObject.transform, quitSprite, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-40f, 40f), new Vector2(110f, 110f), Quit);
     }
 
@@ -158,6 +140,7 @@ public class MainMenu : MonoBehaviour
         var button = buttonObject.AddComponent<Button>();
         button.targetGraphic = image;
         button.onClick.AddListener(onClick);
+        GameSfx.Bind(button);
     }
 
     static Sprite VignetteSprite()
@@ -175,16 +158,128 @@ public class MainMenu : MonoBehaviour
                 float dx = (x - half) / half;
                 float dy = (y - half) / half;
                 float distance = Mathf.Sqrt(dx * dx + dy * dy);
-                float alpha = Mathf.InverseLerp(0.82f, 1.28f, distance);
+                float alpha = Mathf.InverseLerp(0.7f, 1.25f, distance);
                 alpha = Mathf.Clamp01(alpha);
-                alpha = Mathf.Pow(alpha, 2.1f);
+                alpha = Mathf.Pow(alpha, 1.6f) * 0.42f;
                 byte a = (byte)Mathf.RoundToInt(alpha * 255f);
-                pixels[y * size + x] = new Color32(255, 255, 255, a);
+                pixels[y * size + x] = new Color32(0, 0, 0, a);
             }
         }
 
         texture.SetPixels32(pixels);
         texture.Apply();
         return Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+    }
+
+    static Sprite WhiteSprite()
+    {
+        var texture = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+        texture.SetPixel(0, 0, Color.white);
+        texture.Apply();
+        return Sprite.Create(texture, new Rect(0f, 0f, 1f, 1f), new Vector2(0.5f, 0.5f), 1f, 0, SpriteMeshType.FullRect);
+    }
+}
+
+/// <summary>
+/// Fades the menu to black, then fades that black away once level 1 is open.
+/// </summary>
+public class MenuBlackout : MonoBehaviour
+{
+    const float FadeInSeconds = 0.75f;
+    const float FadeOutSeconds = 0.85f;
+
+    Image veil;
+    bool levelReady;
+    bool loading;
+    bool opening;
+    int hold;
+    float fadeT;
+
+    public static MenuBlackout Show()
+    {
+        var root = new GameObject("LevelLoadCover");
+        Object.DontDestroyOnLoad(root);
+        var canvas = root.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 500;
+        var scaler = root.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+
+        var imageObject = new GameObject("Cover", typeof(RectTransform));
+        imageObject.transform.SetParent(root.transform, false);
+        var rect = imageObject.GetComponent<RectTransform>();
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+        var image = imageObject.AddComponent<Image>();
+        image.sprite = White();
+        image.color = new Color(0f, 0f, 0f, 0f);
+        image.raycastTarget = true;
+
+        var blackout = root.AddComponent<MenuBlackout>();
+        blackout.veil = image;
+        return blackout;
+    }
+
+    public void LevelReady()
+    {
+        levelReady = true;
+    }
+
+    void OnLoaded(Scene scene, LoadSceneMode mode)
+    {
+        SceneManager.sceneLoaded -= OnLoaded;
+        opening = true;
+        hold = 2;
+        fadeT = 0f;
+    }
+
+    void Update()
+    {
+        if (veil == null)
+            return;
+
+        if (!opening)
+        {
+            fadeT = Mathf.MoveTowards(fadeT, 1f, Time.unscaledDeltaTime / FadeInSeconds);
+            float inCurve = fadeT * fadeT * (3f - 2f * fadeT);
+            veil.color = new Color(0f, 0f, 0f, inCurve);
+            if (fadeT >= 1f && levelReady && !loading)
+            {
+                loading = true;
+                SceneManager.sceneLoaded += OnLoaded;
+                SceneManager.LoadScene("Level_01");
+            }
+            return;
+        }
+
+        if (hold > 0)
+        {
+            hold--;
+            veil.color = Color.black;
+            return;
+        }
+
+        fadeT = Mathf.MoveTowards(fadeT, 1f, Time.unscaledDeltaTime / FadeOutSeconds);
+        float outCurve = fadeT * fadeT * (3f - 2f * fadeT);
+        veil.color = new Color(0f, 0f, 0f, 1f - outCurve);
+        if (fadeT >= 1f)
+            Destroy(gameObject);
+    }
+
+    void OnDestroy()
+    {
+        SceneManager.sceneLoaded -= OnLoaded;
+    }
+
+    static Sprite White()
+    {
+        var texture = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+        texture.SetPixel(0, 0, Color.white);
+        texture.Apply();
+        return Sprite.Create(texture, new Rect(0f, 0f, 1f, 1f), new Vector2(0.5f, 0.5f), 1f, 0, SpriteMeshType.FullRect);
     }
 }

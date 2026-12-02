@@ -155,6 +155,6 @@ MonoBehaviour:
   backwardSprite: {fileID: 21300000, guid: e05cb131bdcdbe9429100abb53d2def6, type: 3}
   forwardSprite: {fileID: 21300000, guid: 2c31bef6e9d1b464198f2b304d7a40c2, type: 3}
   homeSprite: {fileID: 21300000, guid: 16ef0eabace8d46449a1a41b3eebdae1, type: 3}
-  speakerQuietSprite: {fileID: 21300000, guid: 355a28530bc054740abec82bb254f54e, type: 3}
-  speakerLoudSprite: {fileID: 21300000, guid: d96b8eefb8fe51143932bd13ad8a703a, type: 3}
+  speakerQuietSprite: {fileID: 21300000, guid: d96b8eefb8fe51143932bd13ad8a703a, type: 3}
+  speakerLoudSprite: {fileID: 21300000, guid: 355a28530bc054740abec82bb254f54e, type: 3}
   speakerMutedSprite: {fileID: 21300000, guid: 40f76abb7ff4ffb43959904b237f2b2d, type: 3}

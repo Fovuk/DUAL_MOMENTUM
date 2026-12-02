@@ -44,6 +44,9 @@ public class GameMusic : MonoBehaviour
     float pitch = 1f;
     float pitchVelocity;
     float sinkUntil;
+    bool inMenu;
+    bool silenced;
+    System.Action afterDepart;
     int cachedRate;
     volatile float muffleTarget;
     volatile float wetCoeff = 0.2f;
@@ -77,11 +80,39 @@ public class GameMusic : MonoBehaviour
         music.sinkUntil = Time.unscaledTime + DeathSinkSeconds;
     }
 
+    public static void Cut()
+    {
+        var music = Ensure();
+        music.silenced = true;
+        music.envelope = 0f;
+        music.envelopeTarget = 0f;
+        music.afterDepart = null;
+        if (music.source == null)
+            return;
+
+        music.source.volume = 0f;
+        music.source.Stop();
+    }
+
     public static void Lower()
     {
         var music = Ensure();
         music.envelopeTarget = DuckLevel;
         music.fadeSeconds = DuckSeconds;
+    }
+
+    public static void DepartForLevel(System.Action then)
+    {
+        var music = Ensure();
+        if (music.source == null || music.clip == null)
+        {
+            then?.Invoke();
+            return;
+        }
+
+        music.afterDepart = then;
+        music.envelopeTarget = 0f;
+        music.fadeSeconds = 0.5f;
     }
 
     static void OnScene(Scene scene, LoadSceneMode mode)
@@ -128,6 +159,9 @@ public class GameMusic : MonoBehaviour
 
     void EnterLevel()
     {
+        silenced = false;
+        inMenu = false;
+        player = null;
         envelope = LevelEntrance;
         envelopeTarget = 1f;
         fadeSeconds = FadeInSeconds;
@@ -135,8 +169,15 @@ public class GameMusic : MonoBehaviour
 
     void EnterMenu()
     {
+        silenced = false;
+        inMenu = true;
         envelopeTarget = 1f;
         fadeSeconds = 1.2f;
+        if (source != null && !source.isPlaying)
+        {
+            source.time = 0f;
+            source.Play();
+        }
     }
 
     void Update()
@@ -144,12 +185,32 @@ public class GameMusic : MonoBehaviour
         if (source == null || clip == null)
             return;
 
+        if (silenced)
+        {
+            source.volume = 0f;
+            if (source.isPlaying)
+                source.Stop();
+            return;
+        }
+
         if (!source.isPlaying)
             source.Play();
 
         float rate = fadeSeconds <= 0.01f ? 1f : 1f / fadeSeconds;
         envelope = Mathf.MoveTowards(envelope, envelopeTarget, Time.unscaledDeltaTime * rate);
         source.volume = UserVolume * envelope;
+
+        if (afterDepart != null && envelope <= 0.008f)
+        {
+            source.Stop();
+            source.time = 0f;
+            source.Play();
+            envelope = 0f;
+            source.volume = 0f;
+            var next = afterDepart;
+            afterDepart = null;
+            next();
+        }
 
         if (player == null)
             player = FindAnyObjectByType<PlayerWalk>();
@@ -173,7 +234,7 @@ public class GameMusic : MonoBehaviour
 
         pitch = Mathf.SmoothDamp(pitch, targetPitch, ref pitchVelocity, sinking ? 0.2f : 0.45f, Mathf.Infinity, Time.unscaledDeltaTime);
         source.pitch = Mathf.Clamp(pitch, 0.5f, 2f);
-        muffleTarget = PauseMenu.IsPaused || sinking ? 1f : 0f;
+        muffleTarget = inMenu || PauseMenu.IsPaused || sinking ? 1f : 0f;
         PrepareMuffle();
     }
 

@@ -32,8 +32,8 @@ static class PauseMenuWire
         var backward = LoadIcon("Backward.png");
         var forward = LoadIcon("Forward.png");
         var home = LoadIcon("Home.png");
-        var speakerQuiet = LoadIcon("Speaker-0.png");
-        var speakerLoud = LoadIcon("Speaker-1.png");
+        var speakerQuiet = LoadIcon("Speaker-1.png");
+        var speakerLoud = LoadIcon("Speaker-0.png");
         var speakerMuted = LoadIcon("Speaker-Crossed.png");
         if (pause == null || play == null || backward == null || forward == null || home == null)
             return;

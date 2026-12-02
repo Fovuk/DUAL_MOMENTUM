@@ -33,6 +33,14 @@ public class PauseMenu : MonoBehaviour
     Button backwardButton;
     Button forwardButton;
     Image speakerImage;
+    RectTransform sliderRect;
+    RectTransform sliderHandle;
+    UiButtonSound sliderDust;
+    float sliderValue;
+    int sliderSteps;
+    int sliderNext;
+    bool sliderReady;
+    bool sliderDragging;
     Sprite whiteSprite;
     float shadeT;
     float shadeTarget;
@@ -55,7 +63,7 @@ public class PauseMenu : MonoBehaviour
 
     void Update()
     {
-        if (LevelTutorial.Blocking)
+        if (LevelTutorial.Blocking || GameFinished.Ending)
         {
             if (pauseButton != null && pauseButton.activeSelf)
                 pauseButton.SetActive(false);
@@ -77,9 +85,18 @@ public class PauseMenu : MonoBehaviour
             Pause();
     }
 
+    public static Sprite HomeIcon
+    {
+        get
+        {
+            var menu = FindAnyObjectByType<PauseMenu>();
+            return menu != null ? menu.homeSprite : null;
+        }
+    }
+
     public void Pause()
     {
-        if (LevelTutorial.Blocking)
+        if (LevelTutorial.Blocking || GameFinished.Ending)
             return;
 
         IsPaused = true;
@@ -272,6 +289,7 @@ public class PauseMenu : MonoBehaviour
         colors.fadeDuration = 0.05f;
         button.colors = colors;
         button.onClick.AddListener(onClick);
+        GameSfx.Bind(button);
         return button;
     }
 
@@ -296,7 +314,8 @@ public class PauseMenu : MonoBehaviour
         iconRect.sizeDelta = new Vector2(64f, 64f);
         speakerImage = iconObject.AddComponent<Image>();
         speakerImage.preserveAspect = true;
-        speakerImage.raycastTarget = false;
+        speakerImage.raycastTarget = true;
+        GameSfx.Bind(iconObject);
 
         var sliderObject = new GameObject("Slider", typeof(RectTransform));
         sliderObject.transform.SetParent(row.transform, false);
@@ -360,9 +379,19 @@ public class PauseMenu : MonoBehaviour
         slider.direction = Slider.Direction.LeftToRight;
         slider.minValue = 0f;
         slider.maxValue = 1f;
-        slider.SetValueWithoutNotify(GameMusic.UserVolume);
         slider.onValueChanged.AddListener(SetMusicVolume);
+        slider.SetValueWithoutNotify(GameMusic.UserVolume);
         SetMusicVolume(GameMusic.UserVolume);
+        GameSfx.Bind(sliderObject);
+        this.sliderRect = sliderRect;
+        sliderHandle = handleRect;
+        sliderDust = sliderObject.GetComponent<UiButtonSound>();
+        sliderDust.hoverDust = false;
+        sliderObject.AddComponent<SliderDragWatch>().menu = this;
+        sliderValue = GameMusic.UserVolume;
+        sliderSteps = 0;
+        sliderNext = Random.Range(3, 6);
+        sliderReady = true;
     }
 
     Image CreateBar(Transform parent, string name, Color color)
@@ -390,6 +419,36 @@ public class PauseMenu : MonoBehaviour
 
         if (icon != null)
             speakerImage.sprite = icon;
+
+        if (!sliderReady || sliderDust == null || sliderRect == null || sliderHandle == null)
+        {
+            sliderValue = value;
+            return;
+        }
+
+        float delta = value - sliderValue;
+        sliderValue = value;
+        if (!sliderDragging || Mathf.Abs(delta) < 0.0008f)
+            return;
+
+        sliderSteps++;
+        if (sliderSteps < sliderNext)
+            return;
+
+        sliderSteps = 0;
+        sliderNext = Random.Range(3, 6);
+        Vector2 at = sliderRect.InverseTransformPoint(sliderHandle.position);
+        sliderDust.SprayOpposite(at, new Vector2(Mathf.Sign(delta), 0f));
+    }
+
+    public void SetSliderDragging(bool dragging)
+    {
+        sliderDragging = dragging;
+        if (!dragging)
+        {
+            sliderSteps = 0;
+            sliderNext = Random.Range(3, 6);
+        }
     }
 
     Sprite White()
@@ -403,5 +462,31 @@ public class PauseMenu : MonoBehaviour
         texture.filterMode = FilterMode.Point;
         whiteSprite = Sprite.Create(texture, new Rect(0f, 0f, 1f, 1f), new Vector2(0.5f, 0.5f), 1f, 0, SpriteMeshType.FullRect);
         return whiteSprite;
+    }
+}
+
+/// <summary>
+/// The track click jumps the knob. Dust only belongs to a real drag.
+/// </summary>
+public class SliderDragWatch : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+{
+    public PauseMenu menu;
+
+    public void OnBeginDrag(PointerEventData eventData)
+    {
+        if (menu != null)
+            menu.SetSliderDragging(true);
+    }
+
+    public void OnDrag(PointerEventData eventData)
+    {
+        if (menu != null)
+            menu.SetSliderDragging(true);
+    }
+
+    public void OnEndDrag(PointerEventData eventData)
+    {
+        if (menu != null)
+            menu.SetSliderDragging(false);
     }
 }

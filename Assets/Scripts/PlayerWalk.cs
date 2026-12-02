@@ -147,7 +147,7 @@ public class PlayerWalk : MonoBehaviour
         }
 
         var keyboard = Keyboard.current;
-        if (keyboard != null && keyboard.rKey.wasPressedThisFrame)
+        if (keyboard != null && keyboard.rKey.wasPressedThisFrame && !GameFinished.Ending)
         {
             RestartLevel();
             return;
@@ -358,8 +358,6 @@ public class PlayerWalk : MonoBehaviour
         leftGround = false;
         heavyLand = false;
         GameSfx.SetFalling(false);
-        GameSfx.EnterDoor();
-        GameMusic.Lower();
         moveInput = 0f;
         jumpHeld = false;
         jumpBufferUntil = 0f;
@@ -372,12 +370,17 @@ public class PlayerWalk : MonoBehaviour
         string next = NextLevel(gameObject.scene.name);
         if (next != null)
         {
+            GameSfx.EnterDoor();
+            GameMusic.Lower();
             LevelFade.Load(next);
             return;
         }
 
         if (gameObject.scene.name == "Level_03")
-            GameFinished.Show();
+        {
+            HideForFinale();
+            GameFinished.Show(this);
+        }
     }
 
     public static bool HasNextLevel(string sceneName)
@@ -579,6 +582,13 @@ public class PlayerWalk : MonoBehaviour
         var cam = Camera.main;
         if (cam == null)
             return;
+
+        if (GameFinished.Ending)
+        {
+            Shader.SetGlobalFloat("_SpeedStretch", 0f);
+            Shader.SetGlobalFloat("_SpeedSign", 0f);
+            return;
+        }
 
         if (restartGlide)
         {
@@ -923,6 +933,22 @@ public class PlayerWalk : MonoBehaviour
         float feetOffset = box.offset.y - box.size.y * 0.5f - box.edgeRadius;
         position.y = groundY + 0.004f - feetOffset;
         return position;
+    }
+
+    public Sprite FinaleIdle => idleSprite;
+
+    public Sprite[] FinaleSteps => walkSprites;
+
+    public void HideForFinale()
+    {
+        if (renderers == null)
+            return;
+
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            if (renderers[i] != null)
+                renderers[i].enabled = false;
+        }
     }
 
     float FeetLift()
